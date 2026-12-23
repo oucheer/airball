@@ -1,0 +1,89 @@
+{
+  "results": [
+    {
+      "name": "视觉服务在线",
+      "ok": true,
+      "detail": "在线"
+    },
+    {
+      "name": "3D Interaction Stage WebGL 初始化",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "模拟数据模式标识常显",
+      "ok": true,
+      "detail": "\n          模拟数据 · SIMULATED\n        "
+    },
+    {
+      "name": "站位校准完成（含举手校验）",
+      "ok": true,
+      "detail": "优势手：右手 · 肩宽 0.24 · 有效半宽 0.45 · 校准于 18:02:14"
+    },
+    {
+      "name": "开始训练 → 虚拟持球 BALL_ATTACHED",
+      "ok": true,
+      "detail": "虚拟持球 · BALL_ATTACHED"
+    },
+    {
+      "name": "空气运球×2 + 投篮命中（物理得分 Trigger）",
+      "ok": true,
+      "detail": "{\"dribbles\":\"2\",\"shots\":\"1\",\"makes\":\"1\",\"accuracy\":\"100%\",\"quality\":\"100%\",\"state\":\"命中 · SCORED\"}"
+    },
+    {
+      "name": "暂停训练 → PAUSED",
+      "ok": true,
+      "detail": "已暂停 · PAUSED"
+    },
+    {
+      "name": "继续训练",
+      "ok": true,
+      "detail": "命中 · SCORED"
+    },
+    {
+      "name": "结束训练 → 训练摘要弹窗",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "保存训练摘要到本地",
+      "ok": true,
+      "detail": "摘要已保存到本地 data/training_summaries.jsonl"
+    },
+    {
+      "name": "data/training_summaries.jsonl 已写入",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "设置/诊断抽屉（阈值/映射/物理/诊断）",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "退出模拟数据模式",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "真实摄像头启动",
+      "ok": true,
+      "detail": "运行中 1280×720"
+    },
+    {
+      "name": "真实摄像头预览 + 关键点流",
+      "ok": true,
+      "detail": "{\"camera\":\"运行中 1280×720\",\"tracking\":\"未检测到人体\",\"state\":\"未检测到人体 · NO_PERSON\",\"camfps\":\"18.8\",\"infer\":\"121.6 ms\",\"hz\":\"9 Hz\",\"preview\":\"10.0\",\"render\":\"60.0\"}"
+    },
+    {
+      "name": "停止摄像头并释放",
+      "ok": true,
+      "detail": "未启动"
+    }
+  ],
+  "consoleErrors": [
+    "Failed to load resource: the server responded with a status of 503 (Service Unavailable)",
+    "Failed to load resource: the server responded with a status of 503 (Service Unavailable)"
+  ],
+  "timestamp": "2026-12-23T10:02:44.971Z"
+}

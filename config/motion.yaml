@@ -1,0 +1,44 @@
+# 动作识别、追踪门控、平滑与校准阈值
+# 注意：以下数值为初始调参起点，需通过真人摄像头测试继续调优（见 docs/ACCEPTANCE_REPORT.md）。
+tracking:
+  min_pose_confidence: 0.55
+  min_hand_confidence: 0.55
+  min_action_confidence: 0.55
+  lost_timeout_ms: 900
+  # 手部不可用时是否允许用 Pose 手腕特征降级触发动作（默认禁止，避免不可靠触发）
+  allow_pose_fallback_actions: false
+  # Pose 手腕回退时的置信度折扣
+  pose_fallback_confidence_scale: 0.6
+
+smoothing:
+  method: one_euro
+  # 归一化坐标 [0,1] 下调参：较高 beta 使快速动作时截止频率提高，降低拖尾
+  min_cutoff: 2.0
+  beta: 2.0
+  d_cutoff: 1.0
+
+features:
+  # 速度指数平滑系数（0=不平滑，1=完全采用上一帧）
+  velocity_ema: 0.55
+
+calibration:
+  stable_duration_ms: 1500
+  timeout_ms: 10000
+  min_visibility: 0.65
+  max_shoulder_std: 0.035
+  max_center_std: 0.03
+  raise_hand_hold_ms: 600
+
+actions:
+  dribble:
+    min_downward_displacement: 0.10
+    min_downward_speed: 0.65
+    cooldown_ms: 450
+    window_ms: 400
+    rearm_upward_displacement: 0.03
+  shot:
+    min_elbow_extension_delta_deg: 18
+    min_upward_wrist_speed: 0.80
+    min_upward_displacement: 0.08
+    cooldown_ms: 700
+    window_ms: 450

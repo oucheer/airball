@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Air Basketball · Motion &amp; Interaction Lab</title>
+  <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="./css/app.css" />
+</head>
+<body>
+  <div id="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true"><span>AI</span></div>
+        <div class="brand-text">
+          <h1>AI AIR BASKETBALL</h1>
+          <p>Motion &amp; Interaction Lab · 本地摄像头体感篮球</p>
+        </div>
+      </div>
+      <div class="status-strip">
+        <div class="pill" id="pill-vision" data-tone="idle">
+          <span class="dot"></span><span class="pill-k">视觉服务</span><span class="pill-v" id="pill-vision-v">连接中</span>
+        </div>
+        <div class="pill" id="pill-camera" data-tone="idle">
+          <span class="dot"></span><span class="pill-k">摄像头</span><span class="pill-v" id="pill-camera-v">未启动</span>
+        </div>
+        <div class="pill" id="pill-tracking" data-tone="idle">
+          <span class="dot"></span><span class="pill-k">追踪</span><span class="pill-v" id="pill-tracking-v">等待</span>
+        </div>
+        <div class="pill pill-state" id="pill-state" data-tone="idle">
+          <span class="dot"></span><span class="pill-k">状态</span><span class="pill-v" id="pill-state-v">未启动摄像头</span>
+        </div>
+        <div class="pill pill-sim" id="pill-sim" hidden>
+          <span class="pill-v">模拟数据 · SIMULATED</span>
+        </div>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <section class="panel panel-motion">
+        <div class="panel-head">
+          <div class="panel-title">
+            <h2>2D 动作监控</h2>
+            <span class="sub">Camera · Pose · Hand Landmarks</span>
+          </div>
+          <div class="panel-tools">
+            <label class="switch small"><input type="checkbox" id="chk-anchor-overlay" checked /><span>锚点叠加</span></label>
+            <span class="mini mono" id="lbl-preview-fps">预览 -- FPS</span>
+          </div>
+        </div>
+        <div class="preview-wrap" id="preview-wrap">
+          <img id="preview-img" alt="摄像头预览" draggable="false" />
+          <canvas id="overlay-canvas"></canvas>
+          <div class="preview-placeholder" id="preview-placeholder">
+            <div class="ph-icon" aria-hidden="true">
+              <svg viewBox="0 0 64 64" width="58" height="58" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+                <rect x="7" y="15" width="50" height="36" rx="8" />
+                <circle cx="32" cy="33" r="10" />
+                <path d="M22 15l4-6h12l4 6" />
+              </svg>
+            </div>
+            <div class="ph-title" id="ph-title">摄像头未启动</div>
+            <div class="ph-desc" id="ph-desc">选择设备后点击「启动摄像头」，画面将显示实时预览与人体/手部关键点叠加。</div>
+          </div>
+          <div class="sim-watermark" id="sim-watermark" hidden>模拟数据 · SIMULATED DATA</div>
+          <div class="preview-tag" id="preview-tag" hidden>等待画面…</div>
+        </div>
+        <div class="motion-strip">
+          <div class="metric"><span class="k">人体检测</span><span class="v" id="m-person">--</span></div>
+          <div class="metric"><span class="k">Pose 置信度</span><span class="v mono" id="m-pose-conf">--</span></div>
+          <div class="metric"><span class="k">左手 / 右手</span><span class="v" id="m-hands">--</span></div>
+          <div class="metric"><span class="k">优势手置信度</span><span class="v mono" id="m-hand-conf">--</span></div>
+          <div class="metric"><span class="k">手腕速度 (x, y)</span><span class="v mono" id="m-velocity">--</span></div>
+          <div class="metric"><span class="k">肘角度</span><span class="v mono" id="m-elbow">--</span></div>
+        </div>
+        <div class="calibration-bar" id="calibration-bar">
+          <div class="cal-head">
+            <span class="k">站位校准</span>
+            <span class="cal-status" id="cal-status">未校准</span>
+            <div class="progress"><div class="progress-fill" id="cal-progress"></div></div>
+          </div>
+          <div class="cal-prompt" id="cal-prompt">请先完成站位校准：自然站立采样 → 举起优势手校验左右映射。</div>
+        </div>
+      </section>
+
+      <section class="panel panel-stage">
+        <div class="panel-head">
+          <div class="panel-title">
+            <h2>3D 交互对象</h2>
+            <span class="sub">Interaction Stage · Basketball / Hoop</span>
+          </div>
+          <div class="panel-tools">
+            <span class="tag" id="stage-ball-state" data-tone="idle">附着</span>
+            <span class="mini mono" id="lbl-render-fps">渲染 -- FPS</span>
+          </div>
+        </div>
+        <div class="stage-wrap" id="stage-wrap">
+          <canvas id="stage-canvas"></canvas>
+          <div class="stage-overlay top-left">
+            <div class="stage-badge"><span class="k">篮球状态</span><span class="v" id="stage-state-text">ATTACHED</span></div>
+            <div class="stage-badge"><span class="k">动作状态</span><span class="v" id="stage-motion-text">NO_CAMERA</span></div>
+          </div>
+          <div class="stage-feedback" id="stage-feedback" hidden></div>
+          <div class="stage-hint" id="stage-hint">校准完成后点击「开始训练」，篮球会附着到优势手锚点（虚拟持球）。</div>
+          <div class="stage-legend">
+            <span><i class="lg-dot anchor"></i>手部虚拟锚点</span>
+            <span><i class="lg-dot trail"></i>飞行轨迹</span>
+            <span><i class="lg-dot rim"></i>篮筐 / 得分区域</span>
+          </div>
+        </div>
+        <div class="stage-debug" id="stage-debug">
+          <div><span class="k">球坐标 (x, y, z)</span><span class="mono" id="dbg-pos">--</span></div>
+          <div><span class="k">球速度</span><span class="mono" id="dbg-vel">--</span></div>
+          <div><span class="k">最近触发原因</span><span class="mono" id="dbg-trigger">--</span></div>
+          <div><span class="k">手部锚点 (虚拟平面)</span><span class="mono" id="dbg-anchor">--</span></div>
+        </div>
+      </section>
+    </main>
+
+    <section class="dock">
+      <div class="dock-controls card">
+        <div class="card-title">设备与训练控制</div>
+        <div class="control-row">
+          <label class="field"><span>摄像头</span><select id="sel-camera"><option value="0">摄像头 0</option></select></label>
+          <label class="field"><span>分辨率</span><select id="sel-resolution"><option value="1280x720">1280×720</option><option value="640x480">640×480</option></select></label>
+          <button class="btn primary" id="btn-camera">启动摄像头</button>
+        </div>
+        <div class="control-row">
+          <label class="field"><span>优势手</span><select id="sel-dominant"><option value="Right">右手</option><option value="Left">左手</option></select></label>
+          <label class="field"><span>练习模式</span><select id="sel-mode"><option value="MONITOR">动作监控</option><option value="DRIBBLE">空气运球练习</option><option value="SHOOTING">定点投篮练习</option></select></label>
+          <button class="btn" id="btn-calibrate">站位校准</button>
+        </div>
+        <div class="control-row">
+          <button class="btn accent" id="btn-train">开始训练</button>
+          <button class="btn" id="btn-pause" disabled>暂停</button>
+          <button class="btn" id="btn-end" disabled>结束训练</button>
+          <button class="btn" id="btn-reset">重置篮球</button>
+        </div>
+        <div class="control-row secondary">
+          <label class="switch"><input type="checkbox" id="chk-sim" /><span>模拟数据模式</span></label>
+          <label class="switch"><input type="checkbox" id="chk-mirror" checked /><span>镜像预览</span></label>
+          <span class="spacer"></span>
+          <button class="btn ghost" id="btn-settings">设置 / 诊断</button>
+          <button class="btn ghost" id="btn-summary">训练摘要</button>
+        </div>
+      </div>
+
+      <div class="dock-stats card">
+        <div class="card-title">训练数据 <span class="mini" id="stats-mode">动作监控</span></div>
+        <div class="stat-grid">
+          <div class="stat"><span class="k">训练时长</span><span class="v mono" id="st-duration">00:00</span></div>
+          <div class="stat"><span class="k">有效运球</span><span class="v mono" id="st-dribbles">0</span></div>
+          <div class="stat"><span class="k">出手</span><span class="v mono" id="st-shots">0</span></div>
+          <div class="stat"><span class="k">命中</span><span class="v mono" id="st-makes">0</span></div>
+          <div class="stat"><span class="k">命中率</span><span class="v mono" id="st-accuracy">--</span></div>
+          <div class="stat"><span class="k">追踪质量</span><span class="v mono" id="st-quality">--</span></div>
+        </div>
+      </div>
+
+      <div class="dock-diag card">
+        <div class="card-title">实时诊断</div>
+        <div class="diag-grid">
+          <div><span class="k">Camera FPS</span><span class="v mono" id="dg-camfps">--</span></div>
+          <div><span class="k">推理耗时</span><span class="v mono" id="dg-infer">--</span></div>
+          <div><span class="k">关键点频率</span><span class="v mono" id="dg-hz">--</span></div>
+          <div><span class="k">预览 FPS</span><span class="v mono" id="dg-preview">--</span></div>
+          <div><span class="k">渲染 FPS</span><span class="v mono" id="dg-render">--</span></div>
+          <div><span class="k">动作→对象 P95</span><span class="v mono" id="dg-latency">--</span></div>
+        </div>
+        <div class="error-banner" id="error-banner" hidden></div>
+      </div>
+    </section>
+
+    <footer class="logbar">
+      <span class="k">最近事件</span><span id="event-line" class="mono">等待启动…</span>
+      <span class="spacer"></span>
+      <span class="k">隐私</span><span>仅本机处理 · 不录制视频 · 不上传</span>
+    </footer>
+  </div>
+
+  <!-- 设置 / 诊断抽屉 -->
+  <div class="drawer-backdrop" id="settings-backdrop" hidden></div>
+  <aside class="drawer" id="settings-drawer" hidden aria-label="设置与诊断">
+    <div class="drawer-head">
+      <div>
+        <h3>设置 / 诊断</h3>
+        <p class="mini">动作阈值、映射、物理参数与运行诊断</p>
+      </div>
+      <button class="btn ghost icon" id="btn-settings-close" aria-label="关闭">✕</button>
+    </div>
+    <div class="drawer-body" id="settings-body"></div>
+    <div class="drawer-foot">
+      <button class="btn" id="btn-settings-reset">恢复默认</button>
+      <span class="spacer"></span>
+      <button class="btn primary" id="btn-settings-apply">应用设置</button>
+    </div>
+  </aside>
+
+  <!-- 训练摘要 -->
+  <div class="modal-backdrop" id="summary-backdrop" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-label="训练摘要">
+      <div class="modal-head">
+        <div>
+          <h3>Training Summary · 训练摘要</h3>
+          <p class="mini" id="summary-subtitle">默认只保存摘要，不录制视频</p>
+        </div>
+        <button class="btn ghost icon" id="btn-summary-close" aria-label="关闭">✕</button>
+      </div>
+      <div class="modal-body" id="summary-body"></div>
+      <div class="modal-foot">
+        <button class="btn" id="btn-summary-refresh">刷新已保存摘要</button>
+        <span class="spacer"></span>
+        <button class="btn primary" id="btn-summary-save">保存本次摘要</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" hidden></div>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

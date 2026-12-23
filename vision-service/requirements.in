@@ -1,0 +1,14 @@
+# AI Air Basketball — Python 依赖（运行时 + 自动化测试/验收）
+# 版本已在目标机器（Windows 11 x64 / Python 3.13.14）实际安装并验证；完整传递依赖锁定见 requirements-lock.txt。
+# 安装：.venv\Scripts\python.exe -m pip install -r vision-service\requirements-lock.txt
+mediapipe==1.5.0
+opencv-contrib-python==5.1.0.95
+fastapi==0.168.4
+uvicorn==0.38.0
+websockets==15.0.1
+PyYAML==6.0.3
+numpy==2.5.5
+# 测试与验收工具
+pytest==8.4.2
+httpx==0.28.1
+pillow==11.3.0

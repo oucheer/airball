@@ -1,0 +1,15 @@
+{
+  "capture_fps": 24.0,
+  "landmark_hz": 17.7,
+  "preview_fps": 7.4,
+  "inference_ms": 40.13,
+  "pose_ms": 34.94,
+  "hand_ms": 32.72,
+  "dropped_frames": 55,
+  "frames_captured": 201,
+  "frames_processed": 146,
+  "ws_frames_in_8s": 141,
+  "person_detected_last": true,
+  "pose_confidence_last": 0.1741,
+  "hands_last": 0
+}

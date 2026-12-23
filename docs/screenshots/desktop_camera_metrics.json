@@ -1,0 +1,12 @@
+{
+  "capture_fps": 8.1,
+  "landmark_hz": 7.4,
+  "preview_fps": 5.7,
+  "inference_ms": 137.82,
+  "pose_ms": 119.81,
+  "hand_ms": 113.41,
+  "dropped_frames": 20,
+  "frames_captured": 102,
+  "frames_processed": 82,
+  "ws_clients": 1
+}

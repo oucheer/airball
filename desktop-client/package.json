@@ -1,0 +1,19 @@
+{
+  "name": "ai-air-basketball-client",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "AI Air Basketball desktop client web layer (2D UI + minimal 3D interaction stage)",
+  "scripts": {
+    "test": "node --test \"tests/*.test.js\"",
+    "e2e": "node tests/e2e/e2e_ui.mjs",
+    "e2e:desktop": "node tests/e2e/e2e_desktop.mjs"
+  },
+  "dependencies": {
+    "cannon-es": "0.20.0",
+    "three": "0.188.0"
+  },
+  "devDependencies": {
+    "playwright-core": "1.66.1"
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "note": "MediaPipe Tasks Vision 模型文件校验信息。模型文件已离线放置于 vision-service/models/，运行时不会联网下载。",
+  "source_base_url": "https://storage.googleapis.com/mediapipe-models/",
+  "verified_on": "2026-12-23",
+  "models": {
+    "pose_landmarker_lite.task": {
+      "sha256": "59929e1d1ee95287735ddd833b19cf4ac46d29bc7afddbbf6753c459690d574a",
+      "size_bytes": 5777746,
+      "url": "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/latest/pose_landmarker_lite.task",
+      "role": "默认 Pose 模型（lite，实测推理更快）"
+    },
+    "pose_landmarker_full.task": {
+      "sha256": "4eaa5eb7a98365221087693fcc286334cf0858e2eb6e15b506aa4a7ecdcec4ad",
+      "size_bytes": 9398198,
+      "url": "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task",
+      "role": "可选 Pose 模型（full，config/vision.yaml 中 models.pose_variant=full 启用）"
+    },
+    "hand_landmarker.task": {
+      "sha256": "fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1",
+      "size_bytes": 7819105,
+      "url": "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/latest/hand_landmarker.task",
+      "role": "Hand Landmarker（左右手 21 点）"
+    }
+  }
+}

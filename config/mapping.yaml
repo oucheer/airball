@@ -1,0 +1,22 @@
+# 2D 图像坐标 → 虚拟交互平面映射
+# 图像坐标：x 从左到右 [0,1]，y 从上到下 [0,1]；z 为模型相对深度，不是真实距离。
+# 虚拟交互空间：X 左右，Y 上下，Z 前后；1 unit 为虚拟尺度，不代表真人真实位移米数。
+interaction_plane:
+  range_x: 2.0
+  range_y: 1.0
+  offset_y: 1.15
+  control_plane_z: 0.0
+  use_relative_depth: false
+  relative_depth_scale: 0.1
+  max_depth_offset: 0.15
+
+calibration:
+  # 有效活动半宽 = clamp(肩宽 * factor, min, max)，单位为归一化图像宽度
+  half_width_shoulder_factor: 1.9
+  half_width_min: 0.25
+  half_width_max: 0.45
+  # 有效活动半高 = 半宽 * 画面宽高比 * ratio，再钳制到 [0.25, 1.0]（归一化图像高度）
+  # 通过宽高比换算使水平/垂直方向的归一化尺度在像素空间大致等比
+  half_height_ratio: 0.75
+  # 映射中心相对肩中点的垂直偏移（正值向下）
+  center_y_offset: 0.10

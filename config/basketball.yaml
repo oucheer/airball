@@ -1,0 +1,60 @@
+# 篮球物理、篮筐/篮板与计分参数（虚拟尺度单位，非真实世界米制承诺）
+# 示例数值为初始调参值，已通过 client 物理仿真测试校准到可玩区间（见 docs/ACCEPTANCE_REPORT.md）。
+ball:
+  radius: 0.12
+  mass: 0.62
+  gravity_scale: 1.0
+  max_speed: 12.0
+  follow_smoothing: 0.08      # 秒；附着跟随的时间常数（过大导致出手点滞后）
+  reacquire_radius: 0.35      # 运球反弹后重新接球的球-锚点距离
+  restitution: 0.62
+  friction: 0.4
+  linear_damping: 0.01
+  angular_damping: 0.12
+  reacquire_min_air_time_ms: 180
+  reacquire_max_vertical_speed: 0.6   # 球竖直速度高于该值（上升过快）时不接球
+  reset_timeout_ms: 4000
+  floor_y: 0.0
+
+hoop:
+  score_trigger_enabled: true
+  require_downward_crossing: true
+  rim_center: [0.0, 2.75, 2.9]
+  rim_radius: 0.27
+  rim_tube_radius: 0.022
+  rim_segments: 16
+  backboard_z: 3.28
+  backboard_width: 1.8
+  backboard_height: 1.05
+  backboard_bottom_y: 2.6
+  score_radius: 0.23
+  score_confirm_depth: 0.12
+  score_confirm_timeout_ms: 450
+
+dribble:
+  initial_down_speed: 2.6
+  inherit_hand_velocity: 0.25
+  hand_speed_gain: 0.5
+
+shot:
+  forward_speed: 4.3
+  lateral_gain: 0.45
+  vertical_gain: 1.1
+  base_upward_speed: 3.2
+  min_vertical_speed: 1.8
+  max_vertical_speed: 7.5
+  max_lateral_speed: 2.2
+  min_launch_speed: 2.0
+  max_launch_speed: 11.0
+  miss_timeout_ms: 4500
+  reset_delay_ms: 1100
+
+stage:
+  gravity: -9.81
+  fixed_timestep: 0.008333
+  max_substeps: 8
+  bounds:
+    min_x: -3.2
+    max_x: 3.2
+    min_z: -1.2
+    max_z: 5.2
