@@ -44,6 +44,7 @@ export class PhysicsWorld {
     });
     floor.quaternion.setFromEuler(-Math.PI / 2, 0, 0);
     floor.position.set(0, Number(ballCfg.floor_y ?? 0), 0);
+    floor.userData = { kind: 'floor' };
     this.world.addBody(floor);
     this.floorBody = floor;
   }
@@ -110,6 +111,16 @@ export class PhysicsWorld {
     body.updateMassProperties();
     this.world.addBody(body);
     this.ballBody = body;
+    const lastImpact = new Map();
+    body.addEventListener('collide', ({ body: surface, contact }) => {
+      const kind = surface.userData?.kind;
+      if (!kind || !this.onImpact || body.type !== CANNON.Body.DYNAMIC) return;
+      const speed = Math.abs(contact.getImpactVelocityAlongNormal());
+      if (speed < 0.25 || this.world.time - (lastImpact.get(kind) ?? -1) < 0.055) return;
+      lastImpact.set(kind, this.world.time);
+      const { x, y, z } = body.position;
+      this.onImpact({ kind, speed, position: { x, y, z } });
+    });
   }
 
   setBallDynamic() {

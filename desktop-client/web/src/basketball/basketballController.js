@@ -98,7 +98,7 @@ export class BasketballController {
     const vy = -(Number(d.initial_down_speed ?? 2.6) + clamp(downSpeed * Number(d.hand_speed_gain ?? 0.5), 0, 1.5));
     this.physics.setBallDynamic();
     body.velocity.set(vx, vy, 0);
-    body.angularVelocity.set(0, 0, 0);
+    body.angularVelocity.set(2, 0, -vx);
     this.state = BALL_STATES.DRIBBLING;
     this._dribbleStart = this.now();
     this.lastTriggerReason = 'downward_gesture';

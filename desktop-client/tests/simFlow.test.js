@@ -6,7 +6,7 @@ import { STATES } from '../web/src/motion/stateMachine.js';
 import { DEFAULT_CONFIG } from '../web/src/core/config.js';
 import { buildSimFrame, SIM_FPS } from '../web/src/sim/simulatedSource.js';
 
-function makeEngine() {
+function makeEngine(dominant = 'Right') {
   const cfg = JSON.parse(JSON.stringify(DEFAULT_CONFIG));
   const clock = { t: 0 };
   const physics = new PhysicsWorld(cfg.basketball);
@@ -17,12 +17,13 @@ function makeEngine() {
     now: () => clock.t,
     onEvent: (type, payload) => events.push({ type, payload }),
   });
+  engine.setDominantHand(dominant);
   const run = (seconds, { onFrame = null, dt = 1 / SIM_FPS } = {}) => {
     const steps = Math.round(seconds / dt);
     for (let i = 0; i < steps; i += 1) {
       clock.t += dt * 1000;
       const phase = ((clock.t / 1000) % 8.0);
-      const frame = buildSimFrame(phase, { frameId: engine.frameCount + 1, nowMs: clock.t });
+      const frame = buildSimFrame(phase, { frameId: engine.frameCount + 1, nowMs: clock.t, dominant });
       if (onFrame) onFrame(engine, clock.t, frame);
       engine.processFrame(frame, clock.t);
       engine.updatePhysics(dt, clock.t);
@@ -30,6 +31,29 @@ function makeEngine() {
   };
   return { cfg, clock, physics, engine, events, run };
 }
+
+test('左手模拟训练：飞行中暂停超过超时时间，恢复后继续原投篮', () => {
+  const { engine, run, clock } = makeEngine('Left');
+  engine.onCameraStarted(0);
+  run(0.1);
+  engine.startCalibration(clock.t);
+  run(3);
+  assert.equal(engine.profile.dominant_hand, 'Left');
+  assert.ok(engine.startTraining(clock.t, 'SHOOTING'));
+  run(3.95);
+  assert.equal(engine.machine.state, STATES.BALL_IN_FLIGHT);
+  assert.ok(engine.pauseResume(clock.t));
+  const before = engine.controller.getRenderState();
+  const elapsed = engine.training.elapsedSec();
+  run(8);
+  assert.deepEqual(engine.controller.getRenderState(), before);
+  assert.equal(engine.training.elapsedSec(), elapsed);
+  assert.ok(engine.pauseResume(clock.t));
+  run(1);
+  assert.equal(engine.training.shots, 1);
+  assert.equal(engine.training.makes, 1);
+  assert.equal(engine.training.streak, 1);
+});
 
 test('模拟数据端到端：校准成功 → 运球触发与重接 → 投篮命中 → 训练统计', () => {
   const { engine, events, run, clock } = makeEngine();

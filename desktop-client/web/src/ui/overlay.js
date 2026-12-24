@@ -57,8 +57,8 @@ export function drawOverlay(canvas, { frame = null, profile = null, dominantHand
   if (simMode) {
     // 模拟模式背景（无真实摄像头画面）
     const g = ctx.createLinearGradient(0, 0, 0, h);
-    g.addColorStop(0, '#0c1a2d');
-    g.addColorStop(1, '#060c16');
+    g.addColorStop(0, '#26282a');
+    g.addColorStop(1, '#101112');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, w, h);
     ctx.strokeStyle = 'rgba(56, 214, 196, 0.07)';
@@ -109,8 +109,21 @@ export function drawOverlay(canvas, { frame = null, profile = null, dominantHand
     ctx.restore();
   }
 
-  // 模拟模式：绘制骨架与手部关键点
-  if (simMode) {
+  if (showGuide) {
+    ctx.save();
+    ctx.strokeStyle = '#fffb';
+    ctx.setLineDash([5, 4]);
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(px(0.5), py(0.24), rect.h * 0.11, rect.h * 0.14, 0, 0, Math.PI * 2);
+    ctx.moveTo(px(0.29), py(0.93));
+    ctx.lineTo(px(0.35), py(0.42));
+    ctx.quadraticCurveTo(px(0.5), py(0.31), px(0.65), py(0.42));
+    ctx.lineTo(px(0.71), py(0.93));
+    ctx.stroke();
+    ctx.restore();
+  }
+  if (frame) {
     const pose = frame.pose_landmarks || [];
     if (pose.length >= 33) {
       ctx.save();
@@ -163,11 +176,6 @@ export function drawOverlay(canvas, { frame = null, profile = null, dominantHand
       }
       ctx.restore();
     }
-    ctx.save();
-    ctx.fillStyle = 'rgba(233, 239, 249, 0.65)';
-    ctx.font = '11px "Cascadia Code", Consolas, monospace';
-    ctx.fillText(`SIMULATED FRAME #${frame.frame_id}`, 12, h - 12);
-    ctx.restore();
   }
 
   // 优势手锚点
@@ -189,10 +197,6 @@ export function drawOverlay(canvas, { frame = null, profile = null, dominantHand
       ctx.moveTo(ax, ay - 20);
       ctx.lineTo(ax, ay + 20);
       ctx.stroke();
-      ctx.fillStyle = color;
-      ctx.font = '600 11px "Cascadia Code", Consolas, monospace';
-      const tag = `${dominantHand === 'Left' ? 'L' : 'R'} ${hf.source === 'hand' ? 'ANCHOR' : 'WRIST FALLBACK'}`;
-      ctx.fillText(tag, Math.min(ax + 18, w - 110), Math.max(16, ay - 14));
       ctx.restore();
     }
   }

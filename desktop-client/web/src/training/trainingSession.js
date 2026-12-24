@@ -28,6 +28,7 @@ export class TrainingSession {
     this.dribbles = 0;
     this.shots = 0;
     this.makes = 0;
+    this.streak = 0;
     this.misses = 0;
     this.frames = 0;
     this.validFrames = 0;
@@ -98,10 +99,12 @@ export class TrainingSession {
 
   recordScore() {
     this.makes += 1;
+    this.streak += 1;
   }
 
   recordMiss() {
     this.misses += 1;
+    this.streak = 0;
   }
 
   addFrame({ trackingValid = false, handValid = false } = {}) {
@@ -123,6 +126,7 @@ export class TrainingSession {
   liveStats() {
     return {
       status: this.status,
+      streak: this.streak,
       mode: this.mode,
       duration_sec: this.elapsedSec(),
       dribbles: this.dribbles,

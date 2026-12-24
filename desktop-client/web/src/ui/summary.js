@@ -53,6 +53,7 @@ export class SummaryModal {
       ];
       for (const [k, v, cls] of cells) {
         const cell = el('div', 'summary-cell');
+        cell.style.animationDelay = `${grid.childElementCount * 55}ms`;
         cell.appendChild(el('span', 'k', k));
         cell.appendChild(el('span', `v mono ${cls}`, v));
         grid.appendChild(cell);

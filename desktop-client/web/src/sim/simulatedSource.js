@@ -139,7 +139,7 @@ function buildPose(palmX, palmY, elbowX, elbowY) {
 }
 
 /** 纯函数：按周期相位生成一帧模拟 landmarks。 */
-export function buildSimFrame(phase, { frameId = 0, nowMs = Date.now() } = {}) {
+export function buildSimFrame(phase, { frameId = 0, nowMs = Date.now(), dominant = 'Right' } = {}) {
   const cur = sampleSimPose(phase);
   const prev = sampleSimPose(phase - 1 / SIM_FPS);
   const hand = buildHand(cur.palmX, cur.palmY);
@@ -152,7 +152,8 @@ export function buildSimFrame(phase, { frameId = 0, nowMs = Date.now() } = {}) {
   const prevHand = buildHand(prev.palmX, prev.palmY);
   const vx = (hand.palm.x - prevHand.palm.x) * SIM_FPS;
   const vy = (hand.palm.y - prevHand.palm.y) * SIM_FPS;
-  const vxR = Math.round(vx * 10000) / 10000;
+  const left = dominant === 'Left';
+  const vxR = Math.round(vx * (left ? -1 : 1) * 10000) / 10000;
   const vyR = Math.round(vy * 10000) / 10000;
   const handFeature = {
     source: 'hand',
@@ -164,6 +165,17 @@ export function buildSimFrame(phase, { frameId = 0, nowMs = Date.now() } = {}) {
     elbow_angle_deg: elbowAngle,
     hand_open_score: hand.openScore,
   };
+  if (left) {
+    const reverse = p => { p.x = round5(1 - p.x); };
+    for (const p of [...hand.landmarks, hand.palm, handFeature.anchor, handFeature.wrist]) reverse(p);
+    // Keep anatomical IDs while exchanging the two sides of the mirrored pose.
+    const original = pose.slice();
+    for (let i = 0; i < pose.length; i++) {
+      const pair = !i ? i : i < 7 ? i + (i < 4 ? 3 : -3) : i + (i % 2 ? 1 : -1);
+      pose[i] = { ...original[pair], id: i, name: POSE_NAMES[i] };
+      reverse(pose[i]);
+    }
+  }
   return {
     schema_version: '2.0',
     type: 'landmarks',
@@ -174,22 +186,22 @@ export function buildSimFrame(phase, { frameId = 0, nowMs = Date.now() } = {}) {
     tracking: {
       person_detected: true,
       pose_confidence: 0.95,
-      left_hand_detected: false,
-      right_hand_detected: true,
-      left_hand_confidence: 0,
-      right_hand_confidence: 0.96,
+      left_hand_detected: left,
+      right_hand_detected: !left,
+      left_hand_confidence: left ? 0.96 : 0,
+      right_hand_confidence: left ? 0 : 0.96,
     },
     pose_landmarks: pose,
     hands: [
       {
-        handedness: 'Right',
+        handedness: dominant,
         confidence: 0.96,
         landmarks: hand.landmarks,
         palm_center: hand.palm,
       },
     ],
     features: {
-      dominant_hand: 'Right',
+      dominant_hand: dominant,
       dominant_source: 'hand',
       wrist_velocity_2d: [vxR, vyR],
       palm_velocity_2d: [vxR, vyR],
@@ -198,7 +210,7 @@ export function buildSimFrame(phase, { frameId = 0, nowMs = Date.now() } = {}) {
       hand_confidence: 0.96,
       pose_confidence: 0.95,
       anchor_2d: { ...handFeature.anchor },
-      hands: { Right: handFeature },
+      hands: { [dominant]: handFeature },
     },
     metrics: { capture_fps: SIM_FPS, inference_ms: 0, dropped_frames: 0, simulated: true },
   };
@@ -221,7 +233,7 @@ export class SimulatedSource {
   start() {
     if (this.running) return;
     this.running = true;
-    this._t0 = performance.now();
+    this.reset();
     this._timer = setInterval(() => this._tick(), 1000 / this.fps);
   }
 
@@ -233,15 +245,39 @@ export class SimulatedSource {
     }
   }
 
-  reset() {
+  reset(mode = null) {
+    this.pausedAt = null;
+    this.mode = mode;
+    this.sample = -1;
     this._t0 = performance.now();
   }
 
+  setPaused(paused) {
+    if (paused) this.pausedAt ??= performance.now();
+    else if (this.pausedAt != null) {
+      this._t0 += performance.now() - this.pausedAt;
+      this.pausedAt = null;
+    }
+  }
+
   _tick() {
+    if (this.pausedAt != null) return;
     const now = performance.now();
-    const phase = ((now - this._t0) / 1000) % SIM_PERIOD;
-    this.frameId += 1;
-    const frame = buildSimFrame(phase, { frameId: this.frameId, nowMs: Date.now() });
-    if (this.onFrame) this.onFrame(frame, now);
+    // Keep landmark samples on a fixed grid despite browser timer jitter.
+    // A training loop starts after the calibration hand raise.
+    const start = this.mode ? 2.9 : 0;
+    const end = this.mode === 'DRIBBLE' ? 5.2 : SIM_PERIOD;
+    // Leave time for the physical rebound and reset before the next drill.
+    const rest = !this.mode ? 0 : this.mode === 'DRIBBLE' ? 0.6 : 2;
+    const count = Math.round((end - start + rest) * this.fps);
+    const latest = Math.floor((now - this._t0) * this.fps / 1000);
+    this.sample = Math.max(this.sample ?? -1, latest - 3);
+    while (this.sample < latest) {
+      const sample = ++this.sample;
+      const phase = Math.min(end, start + (sample % count) / this.fps);
+      const frame = buildSimFrame(phase, { frameId: ++this.frameId, dominant: this.dominant });
+      this.onFrame?.(frame, this._t0 + sample * 1000 / this.fps);
+      if (this.sample !== sample) break; // Calibration may reset the source in onFrame.
+    }
   }
 }

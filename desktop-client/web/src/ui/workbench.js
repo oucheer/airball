@@ -1,7 +1,8 @@
 /** 主工作台 UI：DOM 绑定与刷新（只呈现状态，不计算动作规则/物理）。 */
 import { formatDuration } from '../core/clock.js';
 import { drawOverlay } from './overlay.js';
-import { ballMeta, modeText, reasonText, stateMeta } from './labels.js';
+import { reasonText, stateMeta } from './labels.js';
+import { FloatingPreview, icon } from './preview.js';
 import { SettingsPanel } from './settings.js';
 import { SummaryModal } from './summary.js';
 
@@ -16,28 +17,16 @@ export class Workbench {
     this._feedbackTimer = null;
     this._toastTimer = null;
     this._lastErrorKey = '';
-    this._calPromptKey = '';
     this._initElements();
     this.settings = new SettingsPanel(app);
     this.summary = new SummaryModal(app);
   }
 
   _initElements() {
-    const ids = [
-      'pill-vision', 'pill-vision-v', 'pill-camera', 'pill-camera-v', 'pill-tracking', 'pill-tracking-v', 'pill-state', 'pill-state-v', 'pill-sim',
-      'chk-anchor-overlay', 'lbl-preview-fps', 'preview-wrap', 'preview-img', 'overlay-canvas', 'preview-placeholder', 'ph-title', 'ph-desc',
-      'sim-watermark', 'preview-tag', 'm-person', 'm-pose-conf', 'm-hands', 'm-hand-conf', 'm-velocity', 'm-elbow',
-      'calibration-bar', 'cal-status', 'cal-progress', 'cal-prompt',
-      'stage-ball-state', 'lbl-render-fps', 'stage-wrap', 'stage-canvas', 'stage-state-text', 'stage-motion-text', 'stage-feedback', 'stage-hint',
-      'stage-debug', 'dbg-pos', 'dbg-vel', 'dbg-trigger', 'dbg-anchor',
-      'sel-camera', 'sel-resolution', 'sel-dominant', 'sel-mode', 'btn-camera', 'btn-calibrate', 'btn-train', 'btn-pause', 'btn-end', 'btn-reset',
-      'chk-sim', 'chk-mirror', 'btn-settings', 'btn-summary', 'stats-mode', 'st-duration', 'st-dribbles', 'st-shots', 'st-makes', 'st-accuracy', 'st-quality',
-      'dg-camfps', 'dg-infer', 'dg-hz', 'dg-preview', 'dg-render', 'dg-latency', 'error-banner', 'event-line',
-      'settings-backdrop', 'settings-drawer', 'settings-body', 'btn-settings-close', 'btn-settings-apply', 'btn-settings-reset',
-      'summary-backdrop', 'summary-body', 'summary-subtitle', 'btn-summary-close', 'btn-summary-save', 'btn-summary-refresh',
-      'toast',
-    ];
-    for (const id of ids) this.el[id] = $(id);
+    for (const el of document.querySelectorAll('[id]')) this.el[el.id] = el;
+    for (const el of document.querySelectorAll('[data-icon]')) icon(el, el.dataset.icon);
+    for (const el of document.querySelectorAll('button[title]')) el.setAttribute('aria-label', el.title);
+    this.preview = new FloatingPreview(this.app);
     this.overlayCanvas = $('overlay-canvas');
     this.stageCanvas = $('stage-canvas');
   }
@@ -45,6 +34,23 @@ export class Workbench {
   bind() {
     const app = this.app;
     const e = this.el;
+    this.modes = document.querySelectorAll('[data-mode]');
+    for (const button of this.modes) button.onclick = () => {
+      e['sel-mode'].value = button.dataset.mode;
+      app.setMode(button.dataset.mode);
+    };
+    e.skip.onclick = () => app.stage?.camera?.skip();
+    e.fullscreen.onclick = async () => {
+      try {
+        if (document.fullscreenElement) await document.exitFullscreen();
+        else await document.documentElement.requestFullscreen();
+      } catch { this.showToast('当前窗口不支持全屏', 'warn'); }
+    };
+    document.addEventListener('fullscreenchange', () => {
+      e.fullscreen.title = document.fullscreenElement ? '退出全屏' : '全屏';
+      e.fullscreen.setAttribute('aria-label', e.fullscreen.title);
+      icon(e.fullscreen.firstElementChild, document.fullscreenElement ? 'minimize' : 'maximize');
+    });
     e['btn-camera'].addEventListener('click', () => app.toggleCamera());
     e['sel-camera'].addEventListener('change', () => app.onCameraSelectChange());
     e['sel-resolution'].addEventListener('change', () => app.onResolutionChange());
@@ -77,8 +83,22 @@ export class Workbench {
       if (ev.key === 'Escape') {
         this.closeSettings();
         this.closeSummary();
+        app.stage?.camera?.skip();
+        if (app.countdownUntil) app.cancelStart();
       }
     });
+  }
+
+  countdown(n) {
+    const el = this.el.countdown;
+    if (el.textContent === String(n)) return;
+    el.hidden = !n;
+    el.textContent = String(n);
+    if (n) el.animate([{ opacity: 0, scale: 1.35 }, { opacity: 1, scale: 1 }], 240);
+  }
+
+  expandPreview() {
+    this.preview.save({ folded: false });
   }
 
   setSimMode(on) {
@@ -112,6 +132,7 @@ export class Workbench {
     el.textContent = text;
     el.dataset.kind = kind;
     el.hidden = false;
+    el.animate([{ opacity: 0, translate: '0 12px' }, { opacity: 1, translate: '0 0' }], 190);
     if (this._feedbackTimer) clearTimeout(this._feedbackTimer);
     this._feedbackTimer = setTimeout(() => {
       el.hidden = true;
@@ -165,7 +186,6 @@ export class Workbench {
   update(view) {
     const e = this.el;
     const { health, socketStatus, camera, snapshot, previewFps, wsHz, renderFps, diag, simMode, config, previewReady } = view;
-    const serverUp = Boolean(health) && socketStatus !== 'disconnected' && socketStatus !== 'reconnecting' && socketStatus !== 'offline';
     const snap = snapshot || {};
     const tracking = snap.tracking || {};
     const training = snap.training || {};
@@ -188,8 +208,8 @@ export class Workbench {
     else this.setPill(e['pill-camera'], e['pill-camera-v'], 'idle', '未启动');
 
     if (!snap.state || snap.state === 'NO_CAMERA') this.setPill(e['pill-tracking'], e['pill-tracking-v'], 'idle', '等待');
-    else if (tracking.person && tracking.hand) this.setPill(e['pill-tracking'], e['pill-tracking-v'], 'ok', '人体 + 优势手');
-    else if (tracking.person) this.setPill(e['pill-tracking'], e['pill-tracking-v'], 'warn', '人体已追踪 · 手部未检测');
+    else if (tracking.person && tracking.hand) this.setPill(e['pill-tracking'], e['pill-tracking-v'], 'ok', '追踪正常');
+    else if (tracking.person) this.setPill(e['pill-tracking'], e['pill-tracking-v'], 'warn', '手部未检测');
     else this.setPill(e['pill-tracking'], e['pill-tracking-v'], 'warn', '未检测到人体');
 
     const meta = stateMeta(snap.state || 'NO_CAMERA');
@@ -216,15 +236,8 @@ export class Workbench {
       placeholder.hidden = false;
       img.classList.remove('visible');
       e['preview-tag'].hidden = true;
-      if (camera?.error) {
-        e['ph-title'].textContent = '摄像头不可用';
-        e['ph-desc'].textContent = `${camera.error.message || ''} ${camera.error.recovery_hint || ''}`.trim();
-      } else {
-        e['ph-title'].textContent = '摄像头未启动';
-        e['ph-desc'].textContent = '选择设备后点击「启动摄像头」，画面将显示实时预览与人体/手部关键点叠加。';
-      }
+      e['ph-title'].textContent = camera?.error ? '摄像头不可用' : '摄像头未启动';
     }
-    e['lbl-preview-fps'].textContent = `预览 ${previewFps ? previewFps.toFixed(0) : '--'} FPS`;
 
     // ---- 动作监控指标 ----
     e['m-person'].textContent = tracking.person ? '已检测' : (snap.state === 'NO_CAMERA' ? '--' : '未检测');
@@ -242,55 +255,31 @@ export class Workbench {
     // ---- 校准条 ----
     const calStatus = e['cal-status'];
     const calPrompt = e['cal-prompt'];
-    const progress = e['cal-progress'];
+    e['calibration-bar'].hidden = !cal.active;
+    this.preview.calibrate(cal.active, (cal.phase === 'verify_hand' ? 0.5 : 0) + (cal.progress || 0) / 2);
     if (cal.active) {
       calStatus.textContent = `校准中 · ${cal.phase === 'verify_hand' ? '举手校验' : '站姿采样'} ${Math.round((cal.progress || 0) * 100)}%`;
       calStatus.className = 'cal-status warn';
-      progress.style.width = `${Math.round((cal.progress || 0) * 100)}%`;
       calPrompt.textContent = cal.prompt || '请保持自然站立…';
       calPrompt.className = 'cal-prompt active';
     } else if (cal.phase === 'failed' && cal.failure) {
       calStatus.textContent = '校准失败';
       calStatus.className = 'cal-status err';
-      progress.style.width = '0%';
       calPrompt.textContent = `${cal.failure.message || '校准失败'}（${reasonText(cal.failure.reason)}）`;
       calPrompt.className = 'cal-prompt error';
     } else if (snap.calibrated && snap.profile) {
       calStatus.textContent = '已校准';
       calStatus.className = 'cal-status ok';
-      progress.style.width = '100%';
       calPrompt.textContent = `优势手：${snap.profile.dominant_hand === 'Left' ? '左手' : '右手'} · 肩宽 ${Number(snap.profile.shoulder_width).toFixed(2)} · 有效半宽 ${Number(snap.profile.half_width).toFixed(2)} · 校准于 ${new Date(snap.profile.calibrated_at || Date.now()).toLocaleTimeString('zh-CN', { hour12: false })}`;
       calPrompt.className = 'cal-prompt';
     } else {
       calStatus.textContent = '未校准';
       calStatus.className = 'cal-status';
-      progress.style.width = '0%';
       calPrompt.textContent = '请先完成站位校准：自然站立采样 → 举起优势手校验左右映射。';
       calPrompt.className = 'cal-prompt';
     }
 
-    // ---- 3D 舞台文字 ----
-    const bm = ballMeta(ball.state);
-    e['stage-ball-state'].textContent = bm.zh;
-    e['stage-ball-state'].dataset.tone = bm.tone;
-    e['stage-state-text'].textContent = `${bm.zh} · ${ball.state || '--'}`;
-    e['stage-motion-text'].textContent = `${meta.zh} · ${snap.state || '--'}`;
-    e['lbl-render-fps'].textContent = `渲染 ${renderFps ? renderFps.toFixed(0) : '--'} FPS`;
-
-    let hint = '';
-    if (simMode) hint = '模拟数据模式：周期自动演示 举手校验 → 运球 ×2 → 投篮。所有数据均标记为模拟数据。';
-    else if (!snap.calibrated) hint = '请先点击「站位校准」完成自然站立采样与优势手举手校验。';
-    else if (snap.paused) hint = '训练已暂停：点击「继续」恢复；可点击「结束训练」查看摘要。';
-    else if (snap.state === 'READY') hint = '已就绪：选择练习模式后点击「开始训练」，篮球将附着到优势手锚点（虚拟持球）。';
-    else if (snap.state === 'BALL_ATTACHED') hint = snap.trainingMode === 'SHOOTING' ? '虚拟持球中：向下挥臂做空气运球，或向上抬臂伸肘做投篮（手部靠近中线更易命中）。' : '虚拟持球中：向下挥臂触发空气运球，球会下落反弹并在回到手部区域时重新接住。';
-    else if (snap.state === 'DRIBBLING') hint = '球正在物理下落 / 反弹，手保持低位等待球回到接球区域。';
-    else if (snap.state === 'BALL_IN_FLIGHT') hint = '球已进入物理飞行，命中由篮筐碰撞与得分 Trigger 判定。';
-    else if (snap.state === 'SCORED') hint = '命中！球将在重置延迟后回到手中。';
-    else if (snap.state === 'MISSED') hint = '未命中，球将在重置延迟后回到手中。';
-    else if (snap.state === 'TRACKING_LOST') hint = '追踪丢失：动作触发已暂停，请让手部回到画面中，恢复后将自动继续。';
-    else if (snap.state === 'CALIBRATING') hint = '校准中：请按左侧提示自然站立并举起优势手。';
-    else if (snap.state === 'NO_PERSON') hint = '未检测到人体：请站到画面中央，确保上半身与手臂完整入镜。';
-    e['stage-hint'].textContent = hint;
+    e.skip.hidden = !this.app.stage?.camera?.entering;
 
     // ---- 舞台调试 ----
     const debugVisible = config?.client?.showDebugPanel !== false;
@@ -303,14 +292,15 @@ export class Workbench {
     }
 
     // ---- 训练数据 ----
-    e['stats-mode'].textContent = `${modeText(snap.trainingMode)}${training.status === 'paused' ? ' · 已暂停' : ''}${simMode ? ' · 模拟数据' : ''}`;
     e['st-duration'].textContent = formatDuration(training.duration_sec || 0);
-    e['st-dribbles'].textContent = String(training.dribbles ?? 0);
-    e['st-shots'].textContent = String(training.shots ?? 0);
-    e['st-makes'].textContent = String(training.makes ?? 0);
-    e['st-makes'].className = `v mono ${(training.makes ?? 0) > 0 ? 'good' : ''}`;
-    e['st-accuracy'].textContent = training.accuracy === null || training.accuracy === undefined ? '--' : `${Math.round(training.accuracy * 100)}%`;
-    e['st-accuracy'].className = `v mono ${training.accuracy >= 0.5 ? 'good' : (training.accuracy > 0 ? 'accent' : '')}`;
+    for (const key of ['dribbles', 'shots', 'makes', 'accuracy']) {
+      const label = e[`st-${key}`];
+      const text = key === 'accuracy' ? (training[key] == null ? '--' : `${+(training[key] * 100).toFixed(1)}%`) : String(training[key] ?? 0);
+      if (label.textContent !== text) {
+        label.textContent = text;
+        label.animate([{ translate: '0 8px', opacity: 0 }, { translate: '0 -3px', color: '#ff732f' }, { translate: '0 0' }], 300);
+      }
+    }
     e['st-quality'].textContent = training.tracking_quality === undefined ? '--' : `${Math.round((training.tracking_quality || 0) * 100)}%`;
 
     // ---- 诊断 ----
@@ -325,27 +315,40 @@ export class Workbench {
 
     // ---- 控件状态 ----
     const trainingActive = Boolean(training.status === 'running' || training.status === 'paused');
-    const running = training.status === 'running';
     const paused = snap.paused || training.status === 'paused';
-    e['btn-camera'].textContent = camConnected ? '停止摄像头' : '启动摄像头';
+    const counting = !!this.app.countdownUntil;
+    e.app.classList.toggle('playing', trainingActive);
+    e.app.classList.toggle('connected', camConnected || simMode);
+    e.paused.hidden = !paused;
+    e['btn-camera'].lastElementChild.textContent = camConnected ? '停止摄像头' : '启动摄像头';
+    e['btn-camera'].hidden = simMode;
+    e['chk-sim'].disabled = trainingActive || counting || cal.active || this.app.cameraBusy || (camConnected && !simMode);
+    e['btn-camera'].setAttribute('aria-label', e['btn-camera'].lastElementChild.textContent);
     e['btn-camera'].disabled = Boolean(this.app.cameraBusy) || simMode;
     e['sel-camera'].disabled = camConnected || simMode;
     e['sel-resolution'].disabled = camConnected || simMode;
     e['chk-mirror'].disabled = simMode;
 
-    e['btn-calibrate'].textContent = cal.active ? '取消校准' : '站位校准';
-    e['btn-calibrate'].disabled = simMode ? false : (!camConnected && !simMode);
-    e['btn-calibrate'].disabled = !snap.state || snap.state === 'NO_CAMERA' || trainingActive || (simMode && false);
-    e['sel-dominant'].disabled = trainingActive || Boolean(cal.active);
-    e['sel-mode'].disabled = trainingActive;
+    e['btn-calibrate'].lastElementChild.textContent = cal.active ? '取消校准' : snap.calibrated ? '重新校准' : '站位校准';
+    e['btn-calibrate'].disabled = snap.state === 'NO_CAMERA' || trainingActive || counting;
+    e['sel-dominant'].disabled = trainingActive || cal.active || counting;
+    e['sel-mode'].disabled = trainingActive || counting || cal.active;
     e['sel-mode'].value = snap.trainingMode || e['sel-mode'].value;
     e['sel-dominant'].value = snap.dominantHand || 'Right';
 
     const mode = snap.trainingMode || 'MONITOR';
-    e['btn-train'].disabled = !(snap.state === 'READY' && mode !== 'MONITOR' && !trainingActive);
-    e['btn-train'].textContent = trainingActive ? '训练进行中' : (mode === 'MONITOR' ? '开始训练（请选练习模式）' : '开始训练');
+    for (const button of this.modes) {
+      button.hidden = trainingActive || counting;
+      button.disabled = cal.active;
+      button.setAttribute('aria-pressed', String(mode === button.dataset.mode));
+    }
+    e['btn-train'].hidden = trainingActive || mode === 'MONITOR';
+    e['btn-train'].disabled = cal.active;
+    e['btn-train'].lastElementChild.textContent = counting ? '取消' : '开始训练';
+    for (const id of ['btn-pause', 'btn-end', 'btn-reset']) e[id].hidden = !trainingActive;
     e['btn-pause'].disabled = !trainingActive;
-    e['btn-pause'].textContent = paused ? '继续' : '暂停';
+    e['btn-pause'].lastElementChild.textContent = paused ? '继续' : '暂停';
+    icon(e['btn-pause'].firstElementChild, paused ? 'play' : 'pause');
     e['btn-end'].disabled = !trainingActive && snap.state !== 'PAUSED';
     e['btn-reset'].disabled = !(snap.state && ['BALL_ATTACHED', 'DRIBBLING', 'BALL_IN_FLIGHT', 'SCORED', 'MISSED'].includes(snap.state)) || paused;
 
@@ -353,7 +356,7 @@ export class Workbench {
     const serverErr = camera?.error || health?.errors?.find((x) => x.error_code === 'MODEL_LOAD_FAILED') || health?.models?.error || null;
     const wsErr = socketStatus === 'reconnecting' ? { code: 'WS_CONNECTION_LOST', message: '关键点数据流已断开，正在自动重连…', hint: '动作触发已暂停；若持续失败请重启视觉服务。' } : null;
     const offlineErr = socketStatus === 'offline' || (socketStatus === 'disconnected' && view.everConnected === false) ? { code: 'VISION_SERVICE_OFFLINE', message: '视觉服务未连接', hint: '请运行 start_windows.bat，或查看 logs/vision-service.log。' } : null;
-    this.setError(serverErr || wsErr || offlineErr);
+    this.setError(this.app.stage?.error ? { code: 'WebGL', message: '3D 场馆初始化失败，请启用硬件加速' } : simMode ? null : serverErr || wsErr || offlineErr);
 
     // ---- 事件行 ----
     const lastEvent = diag?.events?.[0];
@@ -371,7 +374,7 @@ export class Workbench {
       dominantHand: app.engine?.dominantHand || 'Right',
       simMode: app.simMode,
       showAnchor: app.config.get('client.showHandLandmarks', true) && this.el['chk-anchor-overlay'].checked,
-      showGuide: Boolean(app.engine?.profile) || Boolean(app.engine?.calibrator?.active),
+      showGuide: Boolean(app.engine?.calibrator?.active),
     });
   }
 
@@ -382,6 +385,7 @@ export class Workbench {
   }
 
   closeSettings() {
+    this.settings.close();
     this.el['settings-backdrop'].hidden = true;
     this.el['settings-drawer'].hidden = true;
   }
@@ -392,6 +396,7 @@ export class Workbench {
   }
 
   closeSummary() {
+    this.summary.close();
     this.el['summary-backdrop'].hidden = true;
   }
 }

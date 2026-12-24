@@ -114,8 +114,11 @@ export const DEFAULT_CONFIG = {
     visionWs: 'ws://127.0.0.1:8765/v1/landmarks',
     previewFps: 10,
     showHandLandmarks: true,
-    showTrajectory: true,
-    showAnchor: true,
+    showTrajectory: false,
+    showAnchor: false,
+    quality: 'high',
+    fixedCamera: false,
+    adaptive: true,
     showDebugPanel: true,
     simMode: false,
   },
@@ -217,7 +220,8 @@ export class ConfigStore {
 
   reset() {
     this.overrides = {};
-    this.config = deepMerge(deepClone(DEFAULT_CONFIG), { client: this.config.client });
+    const { visionHttp, visionWs, mirrorPreview } = this.config.client;
+    this.config = deepMerge(this.serverConfig || DEFAULT_CONFIG, { client: { visionHttp, visionWs, mirrorPreview } });
     this._persist();
   }
 

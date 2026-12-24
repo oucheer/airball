@@ -35,10 +35,12 @@ export class InteractionEngine {
     if (this.profile) this.machine.calibrated = true;
     this.detector = new ActionDetector(config.motion);
     this.calibrator = new Calibrator(config.motion, config.mapping);
+    this.pauseAt = null;
+    this.pausedMs = 0;
     this.controller = new BasketballController({
       config: config.basketball,
       physics,
-      now,
+      now: () => (this.pauseAt ?? this.now()) - this.pausedMs,
       onEvent: (e) => this._onControllerEvent(e),
     });
     this.training = new TrainingSession({ now: () => this.now(), wallNow: () => Date.now() });
@@ -97,6 +99,7 @@ export class InteractionEngine {
 
   onCameraStopped(now, reason = 'camera_stopped') {
     this._cancelCalibration(now);
+    this.pauseAt = null;
     if (this.training.isActive) {
       this.training.end();
       this._emit('TRAINING_ENDED', { summary: this.training.liveStats(), reason });
@@ -106,6 +109,7 @@ export class InteractionEngine {
     this.trackingLostSince = null;
     this.anchorValid = false;
     this.controller.autoReattach = false;
+    this.controller.resetTo(this.anchorStage);
     this._emit('CAMERA_STOPPED', { reason });
   }
 
@@ -153,21 +157,25 @@ export class InteractionEngine {
     if (this.machine.state === STATES.PAUSED) {
       const ok = this.machine.resume(now);
       if (!ok) return false;
+      this.pausedMs += now - this.pauseAt;
+      this.pauseAt = null;
+      this.detector.reset();
       if (this.training.status === 'paused') this.training.resume();
       this.controller.autoReattach = true;
-      if (this.machine.state === STATES.BALL_ATTACHED) this.controller.attachTo(this.anchorStage, 'resume');
       this._emit('TRAINING_RESUMED', { state: this.machine.state });
       return true;
     }
     if (!this.training.isRunning) return false;
     if (!this.machine.pause(now)) return false;
     this.training.pause();
+    this.pauseAt = now;
     this.controller.autoReattach = false;
     this._emit('TRAINING_PAUSED', { state: this.machine.previousState });
     return true;
   }
 
   endTraining(now, reason = 'user_ended') {
+    this.pauseAt = null;
     if (!this.training.isActive && this.machine.state === STATES.READY) return null;
     if (this.training.isActive) this.training.end();
     this.controller.autoReattach = false;
@@ -192,6 +200,7 @@ export class InteractionEngine {
 
   // ---------- 帧处理 ----------
   processFrame(frame, now) {
+    if (this.machine.isPaused()) return this.snapshot(now);
     this.frameCount += 1;
     this._lastFrameAt = now;
     this.simulated = Boolean(frame?.simulated);
@@ -228,7 +237,7 @@ export class InteractionEngine {
     if (trackingOk) {
       if (this.trackingLostSince !== null) {
         this.trackingLostSince = null;
-        if (this.machine.state === STATES.TRACKING_LOST) {
+        if (this.machine.state === STATES.TRACKING_LOST || this.machine.trackingLost) {
           this.machine.trackingRecovered(now, { calibrated: Boolean(this.profile), trainingActive: this.training.isActive });
           if (this.machine.state === STATES.BALL_ATTACHED) this.controller.attachTo(this.anchorStage, 'tracking_recovered');
           this._emit('TRACKING_RECOVERED', {});
@@ -245,7 +254,7 @@ export class InteractionEngine {
       if (this.machine.state === STATES.TRACKING && !personOk) this.machine.personLost(now);
       if (this.machine.state === STATES.NO_PERSON && personOk) this.machine.personDetected(now);
       const lostTimeout = Number(trackingCfg.lost_timeout_ms ?? 900);
-      if (now - this.trackingLostSince >= lostTimeout && !this.machine.isPaused()) {
+      if (now - this.trackingLostSince >= lostTimeout && !(this.machine.trackingLost && this.machine.state === STATES.BALL_IN_FLIGHT)) {
         if (this.machine.state === STATES.TRACKING_LOST) {
           // 已处于丢失状态：若手部恢复但人物仍在，交给恢复分支
         } else if ([STATES.READY, STATES.BALL_ATTACHED, STATES.DRIBBLING, STATES.SCORED, STATES.MISSED, STATES.CALIBRATING, STATES.BALL_IN_FLIGHT].includes(this.machine.state)) {
@@ -369,6 +378,7 @@ export class InteractionEngine {
   /** 每帧物理/渲染更新（App 的 rAF 调用）。 */
   updatePhysics(dt, now) {
     const paused = this.machine.isPaused();
+    if (paused) return this.controller.getRenderState();
     const ballAnchorValid = Boolean(
       this.anchorValid && this.machine.trainingActive && !paused && !this.machine.trackingLost && this.profile,
     );

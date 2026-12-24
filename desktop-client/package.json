@@ -3,10 +3,11 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "AI Air Basketball desktop client web layer (2D UI + minimal 3D interaction stage)",
+  "description": "Airball desktop client with a motion-controlled 3D training gym",
   "scripts": {
     "test": "node --test \"tests/*.test.js\"",
     "e2e": "node tests/e2e/e2e_ui.mjs",
+    "e2e:gym": "node tests/e2e/gym.mjs",
     "e2e:desktop": "node tests/e2e/e2e_desktop.mjs"
   },
   "dependencies": {

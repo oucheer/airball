@@ -1,6 +1,14 @@
 /** 设置 / 诊断抽屉：阈值、映射、物理参数与运行诊断。 */
 const SCHEMA = [
   {
+    title: '场馆与镜头',
+    fields: [
+      { path: 'client.quality', label: '画质', options: { high: '高 · 1440p', medium: '中 · 1080p', low: '低 · 720p' } },
+      { path: 'client.adaptive', label: '自动降低分辨率', type: 'bool' },
+      { path: 'client.fixedCamera', label: '固定镜头', type: 'bool' },
+    ],
+  },
+  {
     title: '动作识别阈值',
     note: '所有阈值可配置并即时生效。数值为初始调参起点，需按实际环境与个人动作幅度继续调优。',
     fields: [
@@ -152,8 +160,11 @@ export class SettingsPanel {
           const span = document.createElement('span');
           span.textContent = field.label;
           label.appendChild(span);
-          const input = document.createElement('input');
-          if (field.type === 'text') {
+          const input = document.createElement(field.options ? 'select' : 'input');
+          if (field.options) {
+            for (const [key, name] of Object.entries(field.options)) input.add(new Option(name, key));
+            input.value = value;
+          } else if (field.type === 'text') {
             input.type = 'text';
             input.value = value ?? '';
             input.dataset.kind = 'text';
@@ -229,6 +240,8 @@ export class SettingsPanel {
 
   reset() {
     this.app.config.reset();
+    this.app.ui.preview.state = {};
+    this.app.ui.preview.layout();
     this.app.applyConfig();
     this.render();
     this.app.ui.showToast('已恢复默认设置', 'ok');

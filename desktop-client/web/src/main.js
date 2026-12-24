@@ -78,7 +78,6 @@ class App {
 
   async init() {
     this.ui = new Workbench(this);
-    this.ui.bind();
 
     // 客户端壳提供的本地信息（服务地址、数据/日志目录）
     try {
@@ -104,13 +103,15 @@ class App {
     if (this.engine.profile) {
       this.engine.dominantHand = this.engine.profile.dominant_hand || 'Right';
     }
+    this.engine.setTrainingMode(TRAINING_MODES.SHOOTING);
+    this.ui.bind();
 
     // 3D 舞台
     this.stage = new InteractionStage(this.ui.stageCanvas, {
       config: cfg.basketball,
-      showTrajectory: this.config.get('client.showTrajectory', true),
-      showAnchor: this.config.get('client.showAnchor', true),
+      client: cfg.client,
     });
+    this.physics.onImpact = event => this.stage.impact(event);
     if (this.stage.error) {
       this.diag.addError({ code: 'WEBGL_INIT_FAILED', message: '3D 视口初始化失败（WebGL 不可用）', hint: '请更新显卡驱动或启用 WebGL。' }, 'stage');
     }
@@ -138,6 +139,8 @@ class App {
         this.socket?.disconnect();
         this.previewFeed?.stop();
         this.sim.stop();
+        this.stage.dispose();
+        ro.disconnect();
         if (this._fallbackTimer) clearInterval(this._fallbackTimer);
       } catch {
         /* ignore */
@@ -216,7 +219,7 @@ class App {
       this.diag.logEvent('WS', '关键点流已连接');
       if (prev !== 'connected') this._refreshCameras();
     } else if (status === 'reconnecting' || status === 'disconnected') {
-      if (prev === 'connected' && this.engine?.training.isRunning) {
+      if (!this.simMode && (prev === 'connected' || prev === 'stale') && this.engine?.training.isRunning) {
         const ok = this.engine.pauseResume(performance.now());
         if (ok) {
           this._wsPausedTraining = true;
@@ -321,6 +324,8 @@ class App {
     img.classList.remove('visible');
     img.removeAttribute('src');
     this.camera.connected = false;
+    this.lastFrame = null;
+    this.ui.drawOverlay(null);
     this.engine.onCameraStopped(performance.now(), reason);
   }
 
@@ -418,7 +423,8 @@ class App {
       return;
     }
     this.engine.setDominantHand(hand);
-    if (this.engine.profile) saveProfile(this.engine.profile);
+    this.sim.dominant = hand;
+    if (this.engine.profile && !this.simMode) saveProfile(this.engine.profile);
     this.diag.logEvent('DOMINANT_HAND', hand === 'Left' ? '左手' : '右手');
     this.ui.showToast(this.engine.profile ? '优势手已切换，建议重新校准以校验左右手映射' : '优势手已切换', 'info');
     this.ui.drawOverlay(this.lastFrame);
@@ -438,6 +444,7 @@ class App {
   toggleCalibration() {
     const now = performance.now();
     if (this.engine.calibrator.active) {
+      this.pendingStart = false;
       this.engine.cancelCalibration(now);
       this.diag.logEvent('CALIBRATION', '已取消');
       return;
@@ -447,26 +454,53 @@ class App {
       return;
     }
     if (!this.engine.startCalibration(now)) {
+      this.pendingStart = false;
       this.ui.showToast('当前状态无法开始校准：请先启动摄像头（或模拟数据模式）并确保已检测到人体', 'error', 3200);
       return;
     }
+    if (this.simMode) this.sim.reset();
     this.diag.logEvent('CALIBRATION', `开始校准 · 优势手 ${this.engine.dominantHand === 'Left' ? '左手' : '右手'}`);
   }
 
   startTraining() {
+    if (this.countdownUntil) {
+      this.cancelStart();
+      return;
+    }
     const mode = this.ui.el['sel-mode'].value || this.engine.trainingMode;
     if (this.engine.training.isActive) return;
     if (mode === TRAINING_MODES.MONITOR) {
       this.ui.showToast('动作监控模式不启动篮球训练：请选择「空气运球练习」或「定点投篮练习」', 'info', 2800);
       return;
     }
+    if (this.engine.machine.state === STATES.NO_CAMERA) {
+      this.ui.expandPreview();
+      this.ui.showToast('请先启动摄像头或开启模拟数据', 'info');
+      return;
+    }
     if (!this.engine.profile) {
-      this.ui.showToast('请先完成站位校准（点击「站位校准」）', 'error');
+      this.pendingStart = true;
+      if (!this.engine.calibrator.active) this.toggleCalibration();
       return;
     }
     this.engine.setTrainingMode(mode);
+    this.pendingStart = false;
+    this.countdownUntil = performance.now() + 3000;
+    this.stage?.camera?.skip();
+    this.ui.countdown(3);
+    if (this.simMode) this.sim.reset();
+  }
+
+  cancelStart() {
+    this.pendingStart = false;
+    this.countdownUntil = null;
+    this.ui.countdown(0);
+  }
+
+  beginSession() {
+    this.cancelStart();
     const now = performance.now();
-    if (!this.engine.startTraining(now, mode)) {
+    if (!this.engine.startTraining(now)) {
       const st = this.engine.machine.state;
       const msg = st === STATES.NO_CAMERA ? '请先启动摄像头' : st === STATES.NO_PERSON ? '未检测到人体，请站到画面中' : st === STATES.CALIBRATING ? '校准进行中，请稍候' : st === STATES.TRACKING_LOST ? '追踪丢失，请让手部回到画面' : `当前状态 ${st} 无法开始训练`;
       this.ui.showToast(msg, 'error');
@@ -493,20 +527,25 @@ class App {
 
   setSimMode(on) {
     if (on === this.simMode) return;
+    if (on && (this.camera.connected || this.cameraBusy)) {
+      this.ui.setSimMode(false);
+      this.ui.showToast('请先停止摄像头', 'info');
+      return;
+    }
     this.simMode = Boolean(on);
     const now = performance.now();
     this.engine.onCameraStopped(now, 'source_change');
+    this.engine.setProfile(on ? null : loadProfile());
+    this.sim.dominant = this.engine.dominantHand;
     this.previewFeed?.stop();
     this._previewReady = false;
     this.previewFps = 0;
     this.ui.el['preview-img'].classList.remove('visible');
     this.ui.el['preview-img'].removeAttribute('src');
     if (on) {
-      this.sim.reset();
       this.sim.start();
       this.engine.onCameraStarted(now);
       this.ui.setSimMode(true);
-      this.ui.showToast('已进入模拟数据模式：画面与动作数据均为模拟，仅用于演示/开发验证', 'info', 3200);
       this.diag.logEvent('SIM', '进入模拟数据模式');
     } else {
       this.sim.stop();
@@ -524,7 +563,7 @@ class App {
   applyConfig() {
     const snap = this.config.snapshot();
     this.engine?.applyConfig(snap);
-    this.stage?.setConfig(snap.basketball);
+    this.stage?.setConfig(snap.basketball, snap.client);
     this.previewFeed?.setTargetFps(snap.client.previewFps);
     const http = snap.client.visionHttp;
     const ws = snap.client.visionWs;
@@ -563,14 +602,14 @@ class App {
         break;
       }
       case 'SCORED': {
-        this.stage?.triggerFlash('score');
-        this.ui.showFeedback('命中 +1', 'score', 1800);
+        this.stage?.impact({ kind: 'score', speed: 4, position: payload.position });
+        this.ui.showFeedback(this.engine.training.streak > 1 ? `${this.engine.training.streak} 连中  +1` : '命中  +1', 'score', 1500);
         this.diag.logEvent('SCORED', `球心穿过篮筐 · 水平偏移 ${Number(payload.horizontal_offset || 0).toFixed(2)}`);
         break;
       }
       case 'MISSED': {
-        this.stage?.triggerFlash('miss');
-        this.ui.showFeedback(`未命中 · ${reasonText(payload.reason)}`, 'miss', 1800);
+        const offset = payload.position.x * (this.lastFrame?.image?.mirrored === false ? -1 : 1);
+        this.ui.showFeedback(`未命中 · ${Math.abs(offset) > 0.25 ? (offset > 0 ? '偏右' : '偏左') : reasonText(payload.reason)}`, 'miss', 1800);
         this.diag.logEvent('MISSED', reasonText(payload.reason));
         break;
       }
@@ -593,18 +632,21 @@ class App {
         break;
       }
       case 'CALIBRATION_SUCCESS': {
-        saveProfile(payload.profile);
+        if (!this.simMode) saveProfile(payload.profile);
         this.diag.logEvent('CALIBRATION', `成功 · 优势手 ${payload.profile.dominant_hand === 'Left' ? '左手' : '右手'} · 有效半宽 ${payload.profile.half_width}`);
         this.ui.showFeedback('校准完成', 'info', 1800);
+        if (this.pendingStart) this.startTraining();
         break;
       }
       case 'CALIBRATION_FAILED': {
+        this.cancelStart();
         this.diag.addError({ code: 'CALIBRATION_FAILED', message: `校准失败：${payload.message || ''}`, hint: '请保持自然站立、主要关节完整入镜后重试。' }, 'calibration');
         this.diag.logEvent('CALIBRATION', `失败 · ${reasonText(payload.reason)}`);
         this.ui.showToast(`校准失败：${payload.message || ''}`, 'error', 3200);
         break;
       }
       case 'TRAINING_STARTED': {
+        if (this.simMode) this.sim.reset(payload.mode);
         this.diag.resetLatency();
         this.lastSummary = null;
         this.diag.logEvent('TRAINING', `开始 ${modeText(payload.mode)}${payload.simulated ? '（模拟数据）' : ''}`);
@@ -612,16 +654,19 @@ class App {
         break;
       }
       case 'TRAINING_PAUSED': {
+        if (this.simMode) this.sim.setPaused(true);
         this.diag.logEvent('TRAINING', '暂停');
         this.ui.showFeedback('已暂停', 'warn', 1300);
         break;
       }
       case 'TRAINING_RESUMED': {
+        this.sim.setPaused(false);
         this.diag.logEvent('TRAINING', '继续');
         this.ui.showFeedback('继续训练', 'info', 1100);
         break;
       }
       case 'TRAINING_ENDED': {
+        this.sim.setPaused(false);
         const stats = payload.summary || {};
         this.diag.logEvent('TRAINING', `结束 · 运球 ${stats.dribbles ?? 0} · 出手 ${stats.shots ?? 0} · 命中 ${stats.makes ?? 0}`);
         if (stats.status === 'ended') {
@@ -641,6 +686,7 @@ class App {
         break;
       }
       case 'CAMERA_STOPPED': {
+        this.cancelStart();
         this.diag.logEvent('CAMERA', `停止（${payload.reason}）`);
         break;
       }
@@ -707,21 +753,25 @@ class App {
       this.renderFps = this._renderTimes.length;
     }
 
+    if (this.countdownUntil) {
+      if (now >= this.countdownUntil) this.beginSession();
+      else this.ui.countdown(Math.ceil((this.countdownUntil - now) / 1000));
+    }
     const renderState = this.engine.updatePhysics(dt, now);
-    const anchorVisible = Boolean(
-      this.engine.anchorValid && this.engine.machine.trainingActive && !this.engine.machine.isPaused() && !this.engine.machine.trackingLost,
-    );
+    const fresh = this.simMode || (this.wsStatus === 'connected' && now - this.socket.lastFrameAt < 300);
+    const anchorVisible = fresh && this.engine.anchorValid && !this.engine.machine.trackingLost;
     this.stage?.update(dt, {
-      position: renderState.position,
-      quaternion: renderState.quaternion,
-      state: renderState.state,
-      trail: renderState.trail,
+      ...renderState,
+      active: this.engine.training.isActive,
+      paused: this.engine.machine.isPaused(),
+      dominant: this.engine.dominantHand,
+      frame: this.lastFrame,
+      tracked: fresh && this.lastFrame && this.engine.tracking.valid && !this.engine.machine.trackingLost,
+      stats: this.engine.training.liveStats(),
       anchor: this.engine.anchorStage,
       anchorVisible,
-      showTrajectory: this.config.get('client.showTrajectory', true),
-      showAnchor: this.config.get('client.showAnchor', true),
     });
-    if (render) this.stage?.render();
+    if (render) this.stage?.render(dt);
 
     if (this.pendingLatencyAt !== null) {
       this.diag.recordLatency(now - this.pendingLatencyAt);
