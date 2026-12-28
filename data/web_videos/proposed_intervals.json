@@ -1,0 +1,191 @@
+[
+  [
+    "2272",
+    "dribble",
+    0.3,
+    20.0,
+    "side full body"
+  ],
+  [
+    "36627",
+    "dribble",
+    1.0,
+    9.8,
+    "front waist-up pump"
+  ],
+  [
+    "36594",
+    "dribble",
+    1.8,
+    4.0,
+    "front waist-up pump A"
+  ],
+  [
+    "36594",
+    "dribble",
+    5.5,
+    6.9,
+    "front waist-up pump B"
+  ],
+  [
+    "2278",
+    "shoot",
+    2.8,
+    4.4,
+    "front full shot1"
+  ],
+  [
+    "2278",
+    "shoot",
+    10.4,
+    11.9,
+    "front full shot2"
+  ],
+  [
+    "44451",
+    "shoot",
+    1.6,
+    3.4,
+    "low-angle shot1"
+  ],
+  [
+    "44451",
+    "shoot",
+    10.2,
+    11.6,
+    "low-angle shot2"
+  ],
+  [
+    "44451",
+    "shoot",
+    12.2,
+    13.6,
+    "low-angle shot3"
+  ],
+  [
+    "44451",
+    "shoot",
+    19.5,
+    21.0,
+    "low-angle shot4"
+  ],
+  [
+    "44451",
+    "shoot",
+    21.8,
+    23.2,
+    "low-angle shot5"
+  ],
+  [
+    "36466",
+    "shoot",
+    8.7,
+    11.5,
+    "side-front shoot"
+  ],
+  [
+    "28305",
+    "idle",
+    2.0,
+    12.0,
+    "green screen hold"
+  ],
+  [
+    "2278",
+    "idle",
+    0.1,
+    2.2,
+    "standing pre-shot"
+  ],
+  [
+    "2278",
+    "idle",
+    6.5,
+    9.8,
+    "standing holding ball"
+  ],
+  [
+    "36594",
+    "idle",
+    4.2,
+    5.5,
+    "standing hands down"
+  ],
+  [
+    "36466",
+    "idle",
+    0.0,
+    2.2,
+    "holding ball at side"
+  ],
+  [
+    "44451",
+    "idle",
+    4.5,
+    7.0,
+    "holding ball at chest A"
+  ],
+  [
+    "44451",
+    "idle",
+    14.5,
+    16.2,
+    "holding ball at chest B"
+  ],
+  [
+    "44451",
+    "idle",
+    24.5,
+    26.4,
+    "holding ball at chest C"
+  ],
+  [
+    "39566",
+    "distract",
+    1.0,
+    9.0,
+    "finger spin A"
+  ],
+  [
+    "44457",
+    "distract",
+    0.5,
+    10.0,
+    "ball near face/chest"
+  ],
+  [
+    "13846",
+    "idle",
+    2.0,
+    10.0,
+    "VAL black tank hold"
+  ],
+  [
+    "13717",
+    "idle",
+    1.5,
+    4.5,
+    "VAL standing A"
+  ],
+  [
+    "13717",
+    "idle",
+    8.5,
+    10.2,
+    "VAL standing B"
+  ],
+  [
+    "2282",
+    "dribble",
+    0.2,
+    5.0,
+    "VAL side dribble"
+  ],
+  [
+    "13704",
+    "distract",
+    1.5,
+    11.5,
+    "VAL finger spin"
+  ]
+]

@@ -77,6 +77,7 @@ class App {
   }
 
   async init() {
+    window.__airballApp = this;
     this.ui = new Workbench(this);
 
     // 客户端壳提供的本地信息（服务地址、数据/日志目录）
@@ -150,6 +151,17 @@ class App {
     requestAnimationFrame((ts) => this._loop(ts));
     // 窗口被遮挡/最小化时浏览器会暂停或节流 rAF；用定时器兜底推进物理与 UI，保证球物理与计时按真实时间进行
     this._fallbackTimer = setInterval(() => this._fallbackTick(), 33);
+
+    // 可选外部骨骼流回放接口（仅在 URL 带 replay_ws 时启用；独立调度避免阻塞 init 主流程）
+    setTimeout(() => {
+      try {
+        const qp = new URLSearchParams(location.search);
+        const replayUrl = qp.get('replay_ws');
+        if (replayUrl) this.startPoseReplay(replayUrl);
+      } catch (err) {
+        console.error('[replay] start failed', err);
+      }
+    }, 600);
   }
 
   _fallbackTick() {
@@ -558,6 +570,94 @@ class App {
         this.previewFeed?.start();
       }
     }
+  }
+
+  async startPoseReplay(url) {
+    if (this._liveCamWatchdog) { clearInterval(this._liveCamWatchdog); this._liveCamWatchdog = null; }
+    if (this.camera.connected || this.cameraBusy) {
+      try { await this.stopCamera(); } catch { /* ignore */ }
+    }
+    this.replayMode = true;
+    this.setSimMode(true);
+    // 停止内置合成源，改由外部 WebSocket 骨骼流驱动同一套 simFrame 管线
+    this.sim.stop();
+    if (this.replayWs) {
+      try { this.replayWs.close(); } catch { /* ignore */ }
+    }
+    this.engine.setProfile({ dominant_hand: 'Right', center_x: 0.5, center_y: 0.45, half_width: 0.35, half_height: 0.35 });
+    this.engine.setTrainingMode('SHOOTING');
+    this.replayActionLog = [];
+
+    const connect = () => {
+      if (!this.replayMode) return;
+      const ws = new WebSocket(url);
+      this.replayWs = ws;
+      ws.onmessage = (evt) => {
+        try {
+          const msg = JSON.parse(evt.data);
+          if (!msg || msg.type !== 'landmarks') return;
+          const dom = msg.replay?.dominant === 'Left' ? 'Left' : 'Right';
+          if (this.engine.dominantHand !== dom) this.engine.setDominantHand(dom);
+          this.onSimFrame(msg, performance.now());
+        } catch { /* ignore malformed frame */ }
+      };
+      ws.onclose = () => {
+        if (this.replayMode) this.replayTimer = setTimeout(connect, 1500);
+      };
+    };
+    connect();
+
+    if (this._replayWatchdog) clearInterval(this._replayWatchdog);
+    this._replayWatchdog = setInterval(() => {
+      if (!this.replayMode) return;
+      const eng = this.engine;
+      // 回放不同机位视频时，横向腕速含相机投影偏移，降低横向增益减少偏左/偏右
+      if (eng.config?.basketball?.shot && eng.config.basketball.shot.lateral_gain !== 0.10) {
+        eng.config.basketball.shot.lateral_gain = 0.10;
+      }
+      const st = eng.machine.state;
+      if (st === 'READY' || (st === 'TRACKING' && eng.profile)) {
+        eng.startTraining(performance.now(), 'SHOOTING');
+      }
+      const la = eng.lastAction;
+      if (la && la !== this._lastReplayAction) {
+        this._lastReplayAction = la;
+        this.replayActionLog.push({
+          type: la.type,
+          label: la.type === 'SHOT' ? '投篮释放' : la.type === 'DRIBBLE' ? '空气运球' : la.type,
+          time: new Date().toLocaleTimeString('zh-CN', { hour12: false }),
+        });
+        if (this.replayActionLog.length > 15) this.replayActionLog.shift();
+      }
+      if (this.replayWs && this.replayWs.readyState === WebSocket.OPEN && this.pendingReplayCmd) {
+        this.replayWs.send(JSON.stringify(this.pendingReplayCmd));
+        this.pendingReplayCmd = null;
+      }
+    }, 200);
+  }
+
+  stopPoseReplay() {
+    this.replayMode = false;
+    if (this._replayWatchdog) { clearInterval(this._replayWatchdog); this._replayWatchdog = null; }
+    if (this._liveCamWatchdog) { clearInterval(this._liveCamWatchdog); this._liveCamWatchdog = null; }
+    if (this.replayTimer) { clearTimeout(this.replayTimer); this.replayTimer = null; }
+    if (this.replayWs) { try { this.replayWs.close(); } catch { /* ignore */ } this.replayWs = null; }
+    if (this.simMode) this.setSimMode(false);
+  }
+
+  async startLiveCameraDemo() {
+    this.stopPoseReplay();
+    await this.startCamera();
+    this.engine.setProfile({ dominant_hand: 'Right', center_x: 0.5, center_y: 0.45, half_width: 0.35, half_height: 0.35 });
+    this.engine.setTrainingMode('SHOOTING');
+    if (this._liveCamWatchdog) clearInterval(this._liveCamWatchdog);
+    this._liveCamWatchdog = setInterval(() => {
+      if (this.replayMode || this.simMode || !this.camera.connected) return;
+      const eng = this.engine;
+      if (eng.machine.state === 'READY' || (eng.machine.state === 'TRACKING' && eng.profile)) {
+        eng.startTraining(performance.now(), 'SHOOTING');
+      }
+    }, 300);
   }
 
   applyConfig() {

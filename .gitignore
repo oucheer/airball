@@ -9,3 +9,17 @@ data/edge-app-profile*/
 data/training_summaries.jsonl
 dist/
 .workbuddy/
+
+# Local web-video raw MP4s (re-download via data/web_pose_tools/download_web_videos.py)
+data/web_videos/raw/
+data/web_videos/*.part
+data/web_videos/mixkit/
+
+# Uncompressed camera pose logs (lossless .jsonl.gz versions are tracked)
+data/pose_landmarks_*.jsonl
+data/*.pid
+data/pose_collection_status.json
+data/edge-app-profile*/
+
+# Scratch HTML dumps in logs
+logs/*.html

@@ -1,0 +1,194 @@
+[
+  {
+    "id": "2272",
+    "title": "Man bouncing a basketball ball.",
+    "duration_sec": 22.75,
+    "det_rate": 1.0,
+    "mean_vis": 0.87,
+    "seq_file": "data\\web_videos\\seq\\mixkit_2272.json"
+  },
+  {
+    "id": "13717",
+    "title": "A young man on the basketball court bouncing the ball.",
+    "duration_sec": 16.32,
+    "det_rate": 1.0,
+    "mean_vis": 0.614,
+    "seq_file": "data\\web_videos\\seq\\mixkit_13717.json"
+  },
+  {
+    "id": "36455",
+    "title": "Basketball player dribbling the ball near the camera.",
+    "duration_sec": 11.72,
+    "det_rate": 0.556,
+    "mean_vis": 0.691,
+    "seq_file": "data\\web_videos\\seq\\mixkit_36455.json"
+  },
+  {
+    "id": "36627",
+    "title": "Young man dribbling a basketball facing the lens.",
+    "duration_sec": 11.44,
+    "det_rate": 1.0,
+    "mean_vis": 0.67,
+    "seq_file": "data\\web_videos\\seq\\mixkit_36627.json"
+  },
+  {
+    "id": "36594",
+    "title": "Basketball player dribbling a basketball while looking ahead.",
+    "duration_sec": 9.56,
+    "det_rate": 1.0,
+    "mean_vis": 0.625,
+    "seq_file": "data\\web_videos\\seq\\mixkit_36594.json"
+  },
+  {
+    "id": "2278",
+    "title": "Basketball player shot at goal.",
+    "duration_sec": 13.5,
+    "det_rate": 1.0,
+    "mean_vis": 0.964,
+    "seq_file": "data\\web_videos\\seq\\mixkit_2278.json"
+  },
+  {
+    "id": "2284",
+    "title": "Woman practicing free throws.",
+    "duration_sec": 13.51,
+    "det_rate": 0.667,
+    "mean_vis": 0.827,
+    "seq_file": "data\\web_videos\\seq\\mixkit_2284.json"
+  },
+  {
+    "id": "44447",
+    "title": "Basketball player shooting baskets while training alone.",
+    "duration_sec": 7.63,
+    "det_rate": 0.605,
+    "mean_vis": 0.802,
+    "seq_file": "data\\web_videos\\seq\\mixkit_44447.json"
+  },
+  {
+    "id": "44452",
+    "title": "Basketball player training shots.",
+    "duration_sec": 15.01,
+    "det_rate": 0.887,
+    "mean_vis": 0.524,
+    "seq_file": "data\\web_videos\\seq\\mixkit_44452.json"
+  },
+  {
+    "id": "44444",
+    "title": "Talented basketball player practicing shots.",
+    "duration_sec": 10.84,
+    "det_rate": 0.505,
+    "mean_vis": 0.822,
+    "seq_file": "data\\web_videos\\seq\\mixkit_44444.json"
+  },
+  {
+    "id": "44445",
+    "title": "Experienced basketball player making a basket.",
+    "duration_sec": 9.97,
+    "det_rate": 0.6,
+    "mean_vis": 0.809,
+    "seq_file": "data\\web_videos\\seq\\mixkit_44445.json"
+  },
+  {
+    "id": "44451",
+    "title": "Basketball player training shots on a covered court.",
+    "duration_sec": 27.69,
+    "det_rate": 0.975,
+    "mean_vis": 0.762,
+    "seq_file": "data\\web_videos\\seq\\mixkit_44451.json"
+  },
+  {
+    "id": "2283",
+    "title": "Basketball player jumping to score.",
+    "duration_sec": 10.33,
+    "det_rate": 0.544,
+    "mean_vis": 0.654,
+    "seq_file": "data\\web_videos\\seq\\mixkit_2283.json"
+  },
+  {
+    "id": "746",
+    "title": "Young man throwing a basketball.",
+    "duration_sec": 23.52,
+    "det_rate": 0.945,
+    "mean_vis": 0.75,
+    "seq_file": "data\\web_videos\\seq\\mixkit_746.json"
+  },
+  {
+    "id": "2285",
+    "title": "Basketball player dribbling then dunking.",
+    "duration_sec": 11.26,
+    "det_rate": 0.619,
+    "mean_vis": 0.751,
+    "seq_file": "data\\web_videos\\seq\\mixkit_2285.json"
+  },
+  {
+    "id": "18281",
+    "title": "Young man playing basketball.",
+    "duration_sec": 8.72,
+    "det_rate": 0.264,
+    "mean_vis": 0.648,
+    "seq_file": "data\\web_videos\\seq\\mixkit_18281.json"
+  },
+  {
+    "id": "35437",
+    "title": "Young man playing basketball in a park.",
+    "duration_sec": 4.88,
+    "det_rate": 0.939,
+    "mean_vis": 0.66,
+    "seq_file": "data\\web_videos\\seq\\mixkit_35437.json"
+  },
+  {
+    "id": "34225",
+    "title": "Young man practicing basketball on a court.",
+    "duration_sec": 11.76,
+    "det_rate": 0.983,
+    "mean_vis": 0.816,
+    "seq_file": "data\\web_videos\\seq\\mixkit_34225.json"
+  },
+  {
+    "id": "35294",
+    "title": "Basketball player standing under spotlights.",
+    "duration_sec": 10.04,
+    "det_rate": 0.663,
+    "mean_vis": 0.708,
+    "seq_file": "data\\web_videos\\seq\\mixkit_35294.json"
+  },
+  {
+    "id": "13846",
+    "title": "A young man holding a basketball ball.",
+    "duration_sec": 11.84,
+    "det_rate": 1.0,
+    "mean_vis": 0.727,
+    "seq_file": "data\\web_videos\\seq\\mixkit_13846.json"
+  },
+  {
+    "id": "28305",
+    "title": "Sportsman with a basketball on a green background.",
+    "duration_sec": 14.54,
+    "det_rate": 1.0,
+    "mean_vis": 0.615,
+    "seq_file": "data\\web_videos\\seq\\mixkit_28305.json"
+  },
+  {
+    "id": "13704",
+    "title": "Young man spinning  a basketball ball on the finger.",
+    "duration_sec": 12.8,
+    "det_rate": 1.0,
+    "mean_vis": 0.713,
+    "seq_file": "data\\web_videos\\seq\\mixkit_13704.json"
+  },
+  {
+    "id": "39566",
+    "title": "Athlete spinning a basketball on his finger.",
+    "duration_sec": 10.08,
+    "det_rate": 1.0,
+    "mean_vis": 0.571,
+    "seq_file": "data\\web_videos\\seq\\mixkit_39566.json"
+  },
+  {
+    "id": "44457",
+    "title": "Front portrait of a basketball player with the ball.",
+    "duration_sec": 11.39,
+    "det_rate": 1.0,
+    "mean_vis": 0.604,
+    "seq_file": "data\\web_videos\\seq\\mixkit_44457.json"
+  }
+]

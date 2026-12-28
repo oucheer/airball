@@ -1,0 +1,588 @@
+{
+  "dataset_version": "web_action_dataset_v1",
+  "created_at": "2026-12-28T20:33:57.074826",
+  "source_license": "Mixkit Stock Video Free License (https://mixkit.co/license/)",
+  "pose_extractor": "MediaPipe PoseLandmarker pose_landmarker_lite.task (33 landmarks, ~10 Hz offline IMAGE mode)",
+  "labels": [
+    "idle",
+    "dribble",
+    "shoot",
+    "distract"
+  ],
+  "window_spec": {
+    "window_frames": 12,
+    "sample_hz": 10,
+    "stride_train_sec": 0.30000000000000004,
+    "stride_val_sec": 0.30000000000000004,
+    "intervals": [
+      {
+        "interval_id": "iv_0",
+        "clip": "2272",
+        "label": "dribble",
+        "split": "train",
+        "t": [
+          0.3,
+          20.0
+        ],
+        "windows": 63,
+        "note": "side-view full-body continuous dribble"
+      },
+      {
+        "interval_id": "iv_1",
+        "clip": "44451",
+        "label": "shoot",
+        "split": "train",
+        "t": [
+          0.2,
+          1.8
+        ],
+        "windows": 2,
+        "note": "chest hold -> overhead release 1"
+      },
+      {
+        "interval_id": "iv_2",
+        "clip": "44451",
+        "label": "shoot",
+        "split": "train",
+        "t": [
+          6.2,
+          8.4
+        ],
+        "windows": 4,
+        "note": "hold -> overhead release 2 (fix4)"
+      },
+      {
+        "interval_id": "iv_3",
+        "clip": "44451",
+        "label": "shoot",
+        "split": "train",
+        "t": [
+          10.0,
+          12.2
+        ],
+        "windows": 0,
+        "note": "waist hold -> overhead release 3"
+      },
+      {
+        "interval_id": "iv_4",
+        "clip": "44451",
+        "label": "shoot",
+        "split": "train",
+        "t": [
+          18.8,
+          20.6
+        ],
+        "windows": 1,
+        "note": "chest hold -> wrist-flick release 4"
+      },
+      {
+        "interval_id": "iv_5",
+        "clip": "28305",
+        "label": "idle",
+        "split": "train",
+        "t": [
+          2.0,
+          12.0
+        ],
+        "windows": 30,
+        "note": "standing holding ball on green screen"
+      },
+      {
+        "interval_id": "iv_6",
+        "clip": "36594",
+        "label": "idle",
+        "split": "train",
+        "t": [
+          4.0,
+          5.2
+        ],
+        "windows": 1,
+        "note": "standing hands down"
+      },
+      {
+        "interval_id": "iv_7",
+        "clip": "36466",
+        "label": "idle",
+        "split": "train",
+        "t": [
+          0.0,
+          1.2
+        ],
+        "windows": 1,
+        "note": "standing holding ball before turning"
+      },
+      {
+        "interval_id": "iv_8",
+        "clip": "36466",
+        "label": "shoot",
+        "split": "train",
+        "t": [
+          7.4,
+          9.3
+        ],
+        "windows": 3,
+        "note": "prep -> 3/4 view release -> follow-through"
+      },
+      {
+        "interval_id": "iv_9",
+        "clip": "39566",
+        "label": "distract",
+        "split": "train",
+        "t": [
+          1.0,
+          9.0
+        ],
+        "windows": 24,
+        "note": "finger-spin ball / catching near face"
+      },
+      {
+        "interval_id": "iv_10",
+        "clip": "44457",
+        "label": "distract",
+        "split": "train",
+        "t": [
+          0.5,
+          10.0
+        ],
+        "windows": 28,
+        "note": "holding/moving ball near chin and chest"
+      },
+      {
+        "interval_id": "iv_11",
+        "clip": "2278",
+        "label": "shoot",
+        "split": "train",
+        "t": [
+          2.8,
+          4.5
+        ],
+        "windows": 3,
+        "note": "frontal full-body chin hold -> release -> follow-through"
+      },
+      {
+        "interval_id": "iv_12",
+        "clip": "2278",
+        "label": "shoot",
+        "split": "train",
+        "t": [
+          9.7,
+          11.5
+        ],
+        "windows": 3,
+        "note": "frontal full-body chest hold -> release -> follow-through"
+      },
+      {
+        "interval_id": "iv_13",
+        "clip": "2282",
+        "label": "dribble",
+        "split": "val",
+        "t": [
+          0.2,
+          5.0
+        ],
+        "windows": 13,
+        "note": "VAL unseen person: side-view full-body dribble"
+      },
+      {
+        "interval_id": "iv_14",
+        "clip": "13846",
+        "label": "idle",
+        "split": "val",
+        "t": [
+          2.0,
+          10.0
+        ],
+        "windows": 24,
+        "note": "VAL unseen person: standing holding ball at waist"
+      },
+      {
+        "interval_id": "iv_15",
+        "clip": "13717",
+        "label": "idle",
+        "split": "val",
+        "t": [
+          8.6,
+          10.2
+        ],
+        "windows": 2,
+        "note": "VAL unseen person: holding ball at hip standing"
+      },
+      {
+        "interval_id": "iv_16",
+        "clip": "13704",
+        "label": "distract",
+        "split": "val",
+        "t": [
+          1.5,
+          11.5
+        ],
+        "windows": 30,
+        "note": "VAL unseen person: finger-spin / holding ball near head"
+      },
+      {
+        "interval_id": "iv_17",
+        "clip": "2288",
+        "label": "shoot",
+        "split": "val",
+        "t": [
+          7.6,
+          9.2
+        ],
+        "windows": 2,
+        "note": "VAL unseen person: side-view jump shot 1"
+      },
+      {
+        "interval_id": "iv_18",
+        "clip": "2288",
+        "label": "shoot",
+        "split": "val",
+        "t": [
+          10.2,
+          12.2
+        ],
+        "windows": 3,
+        "note": "VAL unseen person: side-view jump shot 2"
+      },
+      {
+        "interval_id": "iv_19",
+        "clip": "746",
+        "label": "shoot",
+        "split": "val",
+        "t": [
+          19.0,
+          21.8
+        ],
+        "windows": 6,
+        "note": "VAL unseen person: frontal overhead shot (lower legs partly out of frame)"
+      }
+    ]
+  },
+  "split_policy": "By actor_group (zero actor overlap). Val stride 0.3s overlaps adjacent windows; non-overlapping subset also reported.",
+  "augmentation_train_only": "horizontal mirror (L/R swap), Gaussian xy jitter sigma=0.025, scale jitter 0.94-1.06, plus clean copy",
+  "base_window_counts": {
+    "idle": {
+      "train": 32,
+      "val": 26
+    },
+    "dribble": {
+      "train": 63,
+      "val": 13
+    },
+    "shoot": {
+      "train": 16,
+      "val": 11
+    },
+    "distract": {
+      "train": 52,
+      "val": 30
+    }
+  },
+  "feature_dim": 104,
+  "best_model": "random_forest",
+  "metrics": {
+    "random_forest": {
+      "val_accuracy": 0.9625,
+      "val_macro_f1": 0.9728,
+      "train_actor_group_cv_macro_f1": 0.2837,
+      "val_confusion_matrix": [
+        [
+          23,
+          0,
+          0,
+          3
+        ],
+        [
+          0,
+          13,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          11,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          30
+        ]
+      ],
+      "fit_seconds": 9.46
+    },
+    "extra_trees": {
+      "val_accuracy": 0.8625,
+      "val_macro_f1": 0.8734,
+      "train_actor_group_cv_macro_f1": 0.2898,
+      "val_confusion_matrix": [
+        [
+          17,
+          0,
+          0,
+          9
+        ],
+        [
+          0,
+          11,
+          2,
+          0
+        ],
+        [
+          0,
+          0,
+          11,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          30
+        ]
+      ],
+      "fit_seconds": 5.03
+    },
+    "logreg": {
+      "val_accuracy": 0.55,
+      "val_macro_f1": 0.517,
+      "train_actor_group_cv_macro_f1": 0.3189,
+      "val_confusion_matrix": [
+        [
+          2,
+          0,
+          0,
+          24
+        ],
+        [
+          0,
+          7,
+          6,
+          0
+        ],
+        [
+          0,
+          0,
+          7,
+          4
+        ],
+        [
+          2,
+          0,
+          0,
+          28
+        ]
+      ],
+      "fit_seconds": 0.09
+    },
+    "mlp": {
+      "val_accuracy": 0.9,
+      "val_macro_f1": 0.8737,
+      "train_actor_group_cv_macro_f1": 0.3171,
+      "val_confusion_matrix": [
+        [
+          25,
+          0,
+          0,
+          1
+        ],
+        [
+          0,
+          8,
+          1,
+          4
+        ],
+        [
+          0,
+          0,
+          9,
+          2
+        ],
+        [
+          0,
+          0,
+          0,
+          30
+        ]
+      ],
+      "fit_seconds": 6.54
+    }
+  },
+  "best_model_per_class_val": {
+    "idle": {
+      "zh": "静止/站立",
+      "val_samples": 26,
+      "correct": 23,
+      "precision": 1.0,
+      "recall": 0.885
+    },
+    "dribble": {
+      "zh": "运球",
+      "val_samples": 13,
+      "correct": 13,
+      "precision": 1.0,
+      "recall": 1.0
+    },
+    "shoot": {
+      "zh": "投篮",
+      "val_samples": 11,
+      "correct": 11,
+      "precision": 1.0,
+      "recall": 1.0
+    },
+    "distract": {
+      "zh": "干扰/持球把玩",
+      "val_samples": 30,
+      "correct": 30,
+      "precision": 0.909,
+      "recall": 1.0
+    }
+  },
+  "non_overlapping_val": {
+    "samples": 23,
+    "accuracy": 1.0,
+    "macro_f1": 1.0
+  },
+  "val_by_interval": [
+    {
+      "interval_id": "iv_13",
+      "clip_id": "mixkit_2282",
+      "label": "dribble",
+      "zh": "运球",
+      "t": [
+        0.2,
+        5.0
+      ],
+      "windows": 13,
+      "correct": 13,
+      "pred_dist": {
+        "idle": 0,
+        "dribble": 13,
+        "shoot": 0,
+        "distract": 0
+      },
+      "note": "VAL unseen person: side-view full-body dribble"
+    },
+    {
+      "interval_id": "iv_14",
+      "clip_id": "mixkit_13846",
+      "label": "idle",
+      "zh": "静止/站立",
+      "t": [
+        2.0,
+        10.0
+      ],
+      "windows": 24,
+      "correct": 22,
+      "pred_dist": {
+        "idle": 22,
+        "dribble": 0,
+        "shoot": 0,
+        "distract": 2
+      },
+      "note": "VAL unseen person: standing holding ball at waist"
+    },
+    {
+      "interval_id": "iv_15",
+      "clip_id": "mixkit_13717",
+      "label": "idle",
+      "zh": "静止/站立",
+      "t": [
+        8.6,
+        10.2
+      ],
+      "windows": 2,
+      "correct": 1,
+      "pred_dist": {
+        "idle": 1,
+        "dribble": 0,
+        "shoot": 0,
+        "distract": 1
+      },
+      "note": "VAL unseen person: holding ball at hip standing"
+    },
+    {
+      "interval_id": "iv_16",
+      "clip_id": "mixkit_13704",
+      "label": "distract",
+      "zh": "干扰/持球把玩",
+      "t": [
+        1.5,
+        11.5
+      ],
+      "windows": 30,
+      "correct": 30,
+      "pred_dist": {
+        "idle": 0,
+        "dribble": 0,
+        "shoot": 0,
+        "distract": 30
+      },
+      "note": "VAL unseen person: finger-spin / holding ball near head"
+    },
+    {
+      "interval_id": "iv_17",
+      "clip_id": "mixkit_2288",
+      "label": "shoot",
+      "zh": "投篮",
+      "t": [
+        7.6,
+        9.2
+      ],
+      "windows": 2,
+      "correct": 2,
+      "pred_dist": {
+        "idle": 0,
+        "dribble": 0,
+        "shoot": 2,
+        "distract": 0
+      },
+      "note": "VAL unseen person: side-view jump shot 1"
+    },
+    {
+      "interval_id": "iv_18",
+      "clip_id": "mixkit_2288",
+      "label": "shoot",
+      "zh": "投篮",
+      "t": [
+        10.2,
+        12.2
+      ],
+      "windows": 3,
+      "correct": 3,
+      "pred_dist": {
+        "idle": 0,
+        "dribble": 0,
+        "shoot": 3,
+        "distract": 0
+      },
+      "note": "VAL unseen person: side-view jump shot 2"
+    },
+    {
+      "interval_id": "iv_19",
+      "clip_id": "mixkit_746",
+      "label": "shoot",
+      "zh": "投篮",
+      "t": [
+        19.0,
+        21.8
+      ],
+      "windows": 6,
+      "correct": 6,
+      "pred_dist": {
+        "idle": 0,
+        "dribble": 0,
+        "shoot": 6,
+        "distract": 0
+      },
+      "note": "VAL unseen person: frontal overhead shot (lower legs partly out of frame)"
+    }
+  ],
+  "limitations": [
+    "Small web-video prototype dataset; few distinct source actors per class.",
+    "Dribble training windows come from a single actor (mixkit_2272), which makes single-actor-held-out CV folds lack dribble examples.",
+    "Web videos have real balls and are unmirrored; Airball webcam is mirrored without a ball.",
+    "Offline 33-point pose classifier; not yet wired into Airball's real-time Hand-21-based state machine."
+  ]
+}
