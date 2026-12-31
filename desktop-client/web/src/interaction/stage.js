@@ -6,6 +6,7 @@ import { hoop } from './hoop.js';
 import { lighting, FloorReflection } from './lighting.js';
 import { mesh } from './materials.js';
 import { Player, toView, viewSign } from './player.js';
+import { disposeHumanTextures } from './humanTextures.js';
 
 const caps = { high: 1440, medium: 1080, low: 720 };
 
@@ -24,12 +25,19 @@ export class InteractionStage {
     renderer.shadowMap.type = T.PCFShadowMap;
     this.scene = new T.Scene();
     this.camera = new TrainingCamera();
-    this.sun = lighting(this.scene);
+    const lit = lighting(this.scene, this.renderer);
+    this.sun = lit.sun;
+    this.env = lit.env;
     this.reflection = new FloorReflection(this.scene);
     this.ball = new GameBall(this.scene, config.ball.radius);
+    if (this.env) {
+      this.ball.leather.envMap = this.env;
+      this.ball.leather.envMapIntensity = 0.55;
+      this.ball.leather.needsUpdate = true;
+    }
     this.updateBoard = gym(this.scene, this.ball.leather);
     this.hoop = hoop(this.scene, config.hoop);
-    this.player = new Player(this.scene);
+    this.player = new Player(this.scene, this.env);
     this.anchor = mesh(this.scene, new T.SphereGeometry(0.035), new T.MeshBasicMaterial({ color: 0x54ffd3, depthTest: false }));
     this.anchor.renderOrder = 10;
     const geometry = new T.BufferGeometry();
@@ -136,7 +144,9 @@ export class InteractionStage {
     });
     resources.forEach(item => item.dispose());
     this.sun.shadow.dispose();
+    this.env?.dispose();
     this.reflection.target.dispose();
+    disposeHumanTextures();
     this.renderer.dispose();
   }
 }

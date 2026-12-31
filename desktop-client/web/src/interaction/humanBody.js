@@ -1,6 +1,7 @@
 import * as T from '../../vendor/three.module.js';
-import { canvasMap, contact, material, mesh } from './materials.js';
+import { canvasMap, contact, mesh } from './materials.js';
 import { BASE_Z, BONE_INDEX, DIM } from './humanRig.js';
+import { eyeMap, faceMap, hairMaps, ribMaps, shoeMaps, skinMaps } from './humanTextures.js';
 
 const V = T.Vector3;
 const sstep = (a, b, x) => {
@@ -150,22 +151,75 @@ function shortsTexture() {
   return tex;
 }
 
-function makeMaterials() {
+function skinMaterial(env, overrides = {}) {
+  const maps = skinMaps();
+  return new T.MeshStandardMaterial({
+    map: maps.map,
+    normalMap: maps.normalMap,
+    normalScale: new T.Vector2(0.22, 0.22),
+    roughnessMap: maps.roughnessMap,
+    roughness: 1,
+    metalness: 0,
+    envMap: env || null,
+    envMapIntensity: 0.3,
+    ...overrides,
+  });
+}
+
+function makeMaterials(env) {
+  const rib = ribMaps();
+  const shoe = shoeMaps();
+  const hair = hairMaps();
+  rib.normalMap.repeat.set(3, 1);
+  // The large jersey/shorts surfaces dominate fragment cost on integrated GPUs:
+  // keep their colour maps and gentle env response, leave normal maps to skin,
+  // shoes, hair and the small knit accessories.
+  const cloth = { roughness: 0.84, metalness: 0, envMap: env || null, envMapIntensity: 0.22 };
   return {
-    skin: material(0x8f5b3e, 0.62),
-    skinDark: material(0x7d4d34, 0.66),
-    hair: new T.MeshStandardMaterial({ color: 0x15100d, roughness: 0.86, side: T.DoubleSide }),
-    eye: material(0x120d0a, 0.35),
-    jersey: new T.MeshStandardMaterial({ map: jerseyTexture(), roughness: 0.84 }),
-    jerseyPlain: material(0x17191f, 0.86),
-    accent: material(0xff5a1a, 0.72),
-    shorts: new T.MeshStandardMaterial({ map: shortsTexture(), roughness: 0.8, side: T.DoubleSide }),
-    shortsWaist: material(0x15171c, 0.82),
-    sock: material(0xf1eee6, 0.9),
-    band: material(0xf3f0e8, 0.85),
-    shoeWhite: material(0xf2efe8, 0.55),
-    shoeBlack: material(0x14161a, 0.62),
-    sole: material(0xe6e2d8, 0.75),
+    // ---- Skin & face ----
+    skin: skinMaterial(env),
+    face: skinMaterial(env, { map: faceMap(), normalScale: new T.Vector2(0.16, 0.16) }),
+    eye: new T.MeshPhysicalMaterial({
+      map: eyeMap(), roughness: 0.3, metalness: 0, ior: 1.4,
+      clearcoat: 0.2, clearcoatRoughness: 0.12, envMap: env || null, envMapIntensity: 0.3,
+    }),
+    hair: new T.MeshStandardMaterial({
+      map: hair.map, normalMap: hair.normalMap, normalScale: new T.Vector2(0.85, 0.85),
+      roughness: 0.6, metalness: 0, side: T.DoubleSide,
+      envMap: env || null, envMapIntensity: 0.35,
+    }),
+    // ---- Performance sportswear ----
+    jersey: new T.MeshStandardMaterial({ map: jerseyTexture(), ...cloth }),
+    jerseyPlain: new T.MeshStandardMaterial({ color: 0x17191f, ...cloth }),
+    accent: new T.MeshStandardMaterial({
+      color: 0xff5a1a, roughness: 0.68, metalness: 0, envMap: env || null, envMapIntensity: 0.25,
+    }),
+    shorts: new T.MeshStandardMaterial({ map: shortsTexture(), ...cloth, side: T.DoubleSide }),
+    shortsWaist: new T.MeshStandardMaterial({
+      color: 0x16181d, normalMap: rib.normalMap, normalScale: new T.Vector2(0.3, 0.3),
+      roughness: 0.82, metalness: 0, envMap: env || null, envMapIntensity: 0.2,
+    }),
+    sock: new T.MeshStandardMaterial({
+      color: 0xf1eee6, normalMap: rib.normalMap, normalScale: new T.Vector2(0.4, 0.4),
+      roughness: 0.92, metalness: 0, envMap: env || null, envMapIntensity: 0.2,
+    }),
+    band: new T.MeshStandardMaterial({
+      color: 0xf3f0e8, normalMap: rib.normalMap, normalScale: new T.Vector2(0.45, 0.45),
+      roughness: 0.86, metalness: 0, envMap: env || null, envMapIntensity: 0.22,
+    }),
+    // ---- Footwear ----
+    shoeWhite: new T.MeshStandardMaterial({
+      color: 0xf2efe8, normalMap: shoe.normalMap, normalScale: new T.Vector2(0.45, 0.45),
+      roughness: 0.42, metalness: 0, envMap: env || null, envMapIntensity: 0.55,
+    }),
+    shoeBlack: new T.MeshStandardMaterial({
+      color: 0x14161a, normalMap: shoe.normalMap, normalScale: new T.Vector2(0.35, 0.35),
+      roughness: 0.46, metalness: 0, envMap: env || null, envMapIntensity: 0.5,
+    }),
+    sole: new T.MeshStandardMaterial({
+      color: 0xe6e2d8, normalMap: shoe.soleNormal, normalScale: new T.Vector2(0.6, 0.6),
+      roughness: 0.82, metalness: 0, envMap: env || null, envMapIntensity: 0.2,
+    }),
   };
 }
 
@@ -251,7 +305,7 @@ function buildNeck(rig, mats, root) {
     const row = [];
     for (let j = 0; j < N; j++) {
       const theta = (j / N) * Math.PI * 2;
-      row.push(b.vertex(Math.cos(theta) * r, y, BASE_Z - 0.004 + Math.sin(theta) * r * 1.04, j / N, 0, w));
+      row.push(b.vertex(Math.cos(theta) * r, y, BASE_Z - 0.004 + Math.sin(theta) * r * 1.04, j / N, (y - 1.545) / 0.185 * 0.5, w));
     }
     grid.push(row);
   }
@@ -598,28 +652,33 @@ function buildHead(rig, mats, root) {
     const ux = pos.getX(i), uy = pos.getY(i), uz = pos.getZ(i);
     const jaw = sstep(0.15, -0.95, uy); // 0 at cranium, 1 at chin
     const crown = sstep(0.55, 1.0, uy);
-    const x = ux * 0.081 * (1 - 0.25 * jaw) * (1 - 0.06 * crown);
+    const x = ux * 0.079 * (1 - 0.30 * jaw) * (1 - 0.05 * crown);
     const z = uz * 0.095 * (1 - 0.12 * jaw) + 0.004 * jaw;
     const y = uy * 0.112;
     pos.setXYZ(i, x, y, z);
   }
   skullGeo.computeVertexNormals();
-  const skull = mesh(group, skullGeo, mats.skin, cx, cy, cz);
+  const skull = mesh(group, skullGeo, mats.face, cx, cy, cz);
   skull.castShadow = true;
 
   // Ears, nose, brows, eyes, mouth.
   const sph = new T.SphereGeometry(1, 16, 12);
   for (const s of [-1, 1]) {
-    ellipsoid(group, mats.skin, sph, s * 0.080, cy + 0.000, cz - 0.004, 0.011, 0.028, 0.019, 0, 0, s * 0.12);
-    ellipsoid(group, mats.eye, sph, s * 0.029, cy + 0.012, cz + 0.084, 0.010, 0.0055, 0.006);
-    ellipsoid(group, mats.hair, sph, s * 0.030, cy + 0.034, cz + 0.083, 0.018, 0.003, 0.004, 0, 0, -s * 0.12);
+    // Ear.
+    ellipsoid(group, mats.skin, sph, s * 0.0795, cy + 0.000, cz - 0.004, 0.011, 0.028, 0.019, 0, 0, s * 0.12);
+    // Eyeball sits almost flush with the socket; the painted lids, lash line
+    // and iris do the shaping, with only a small glossy cap catching the env.
+    ellipsoid(group, mats.eye, sph, s * 0.029, cy + 0.0122, cz + 0.0807, 0.0092, 0.0082, 0.0088);
+    // Brow: slim ridge instead of a heavy slug.
+    ellipsoid(group, mats.hair, sph, s * 0.0295, cy + 0.0325, cz + 0.0846, 0.0158, 0.0023, 0.0036, 0, 0, -s * 0.10);
   }
-  ellipsoid(group, mats.skin, sph, 0, cy - 0.012, cz + 0.093, 0.012, 0.024, 0.017, 0.22);
-  ellipsoid(group, mats.eye, sph, 0, cy - 0.052, cz + 0.082, 0.018, 0.0026, 0.0045);
+  // Nose: a tapered bridge and a modest tip; lips stay painted on the skin.
+  ellipsoid(group, mats.skin, sph, 0, cy - 0.0055, cz + 0.0876, 0.0066, 0.0195, 0.0090, 0.16);
+  ellipsoid(group, mats.skin, sph, 0, cy - 0.0240, cz + 0.0886, 0.0090, 0.0082, 0.0086, 0.10);
 
   // Hair cap following the skull with a natural hairline.
   const hb = new SkinBuilder();
-  const seg = 40, ringsH = 12;
+  const seg = 64, ringsH = 16;
   const hgrid = [];
   for (let i = 0; i <= ringsH; i++) {
     const k = i / ringsH;
@@ -629,13 +688,15 @@ function buildHead(rig, mats, root) {
       const front = Math.cos(alpha);
       const side = Math.abs(Math.sin(alpha));
       const back = Math.max(0, -front);
-      // Hairline: forehead -> temples -> behind the ears -> nape.
-      const phiMax = Math.PI * (0.335 + 0.105 * side + 0.14 * back);
+      // Hairline: forehead -> temples -> behind the ears -> nape, with a
+      // slightly jagged edge so it does not read as a painted skullcap.
+      const jag = 0.004 * Math.sin(alpha * 9 + 0.8) + 0.002 * Math.sin(alpha * 17 + 2.1);
+      const phiMax = Math.PI * (0.288 + 0.105 * side ** 1.5 + 0.150 * back + jag);
       const phi = k * phiMax;
       const sx = Math.sin(phi) * Math.sin(alpha);
       const sz = Math.sin(phi) * Math.cos(alpha);
       const sy = Math.cos(phi);
-      const grow = 1 + 0.012 * Math.sin(phi);
+      const grow = 1 + 0.008 * Math.sin(phi) + 0.004 * Math.sin(alpha * 11 + phi * 3);
       const x = sx * 0.085 * grow;
       const z = sz * 0.099 * grow - 0.003;
       const y = sy * 0.115 + 0.004;
@@ -737,8 +798,8 @@ function buildShoe(rig, key, mats, root) {
 /* ------------------------------------------------------------------ */
 /* Public builder                                                      */
 /* ------------------------------------------------------------------ */
-export function buildHumanBody(rig, scene) {
-  const mats = makeMaterials();
+export function buildHumanBody(rig, scene, env = null) {
+  const mats = makeMaterials(env);
   const root = rig.root;
   buildTorso(rig, mats, root);
   buildNeck(rig, mats, root);

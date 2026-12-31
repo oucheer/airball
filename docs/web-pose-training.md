@@ -115,4 +115,22 @@ python -u data/web_pose_tools/train_dashboard_server.py
 
 ![新角色：投篮出手 07 号球员](../images/pose-human-3d/ingame_shot.png)
 
+## 8. 本轮新增：材质与灯光写实化（程序化 PBR 贴图 + 场馆环境反射）
+
+在不改骨骼、不引入任何外部贴图/模型/联网资源的前提下，把角色从纯色块升级为带贴图细节与反射的 PBR 外观：
+
+| 文件 | 内容 |
+| --- | --- |
+| `desktop-client/web/src/interaction/humanTextures.js` | 全部运行时 canvas 生成的贴图：**皮肤**（512² 反照率，含血色/冷色斑驳与毛孔噪声；512² 双频毛孔法线；256² 粗糙度，出汗区更亮）；**面部**（512² 球面展开脸谱：T 区高光、眼窝阴影、眉形、鼻翼/鼻底阴影、哑光唇色、胡茬与下颌阴影，与颅骨蒙皮共用同一肤色与法线）；**眼球**（256×128：暖灰巩膜、放射状纤维虹膜、瞳孔、上下睑阴影与角膜高光点）；**头发**（256² 发丝反照率 + 细丝法线）；**罗纹与球鞋**（袜口/护腕/裤腰罗纹、鞋面针织与鞋底纹路法线）。按需生成并缓存，`disposeHumanTextures()` 随 stage 释放 |
+| `desktop-client/web/src/interaction/humanBody.js` | 14 个材质全部接入 `envMap`；皮肤/面部/头发/鞋/袜带法线贴图，球衣/短裤保留 print 贴图与布料哑光，不加法线（见下方性能取舍）。几何微调：颅骨下颌略收窄，眼球由黑色小椭球改为**嵌入式小眼球**（只露出杏仁形小帽，靠贴图表现眼睑/睫毛线），鼻子拆为鼻梁+鼻尖两段，去掉原先塑料感的唇块改为贴图唇色；发际线加入细抖动并提高到 64×16 段，鬓角/颈后更自然 |
+| `desktop-client/web/src/interaction/lighting.js` | 新增 `arenaEnvironment(renderer)`：用 512×256 画布绘制等距柱状环境（顶棚灯带、暖色木地板反弹、侧窗冷光），经 `PMREMGenerator` 预滤波后生成环境贴图；`lighting()` 返回 `{ sun, fill, env }`，环境贴图仅赋给球员材质与篮球皮革（不改变球场/篮架原有观感，也无阴影开销） |
+| `desktop-client/web/src/interaction/player.js`、`stage.js` | 环境贴图从 `lighting()` 透传到 `Player`/`buildHumanBody`；`stage.dispose()` 一并释放环境贴图与贴图缓存 |
+
+验证与取舍：
+
+- 单元测试 `npm --prefix desktop-client test` **78/78 通过**；无头 Edge 模拟训练 8 秒全流程无页面报错。
+- 截图见 `docs/images/pose-human-3d/`：`model_front/back/side/back34/head/lower/hold.png`（检视台）与 `ingame_hold_closeup/ingame_back_closeup/ingame_shot.png`（训练馆实机）。
+- **性能**：同一台 Intel UHD 核显、1440×900 下固定帧循环测得整帧约 13–14.5 ms，隐藏角色后约 11–13 ms（测试机负载波动较大，角色净增约 **1–3 ms/帧**）；实测剥离环境贴图几乎无变化，主要开销来自新增的贴图采样。为此只给皮肤/面部/头发/鞋/袜保留法线贴图，覆盖面积最大的球衣/短裤不加法线；引擎原有的自适应分辨率（<52 fps 时降采样）继续兜底。
+- 与第 7 节的对比：角色仍是 17 骨骼、32 个网格、约 2.2 万顶点，游戏逻辑/物理/计分未改动。
+
 采集数据仅含人体/手部关键点坐标与推理指标，不含摄像头图像或音频。

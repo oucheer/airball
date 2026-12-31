@@ -41,13 +41,13 @@ export function solveLimb(root, target, pole, upper, lower) {
  * drops into a crouch or rises into a jump.
  */
 export class Player {
-  constructor(scene) {
+  constructor(scene, env = null) {
     this.root = new T.Group();
     this.root.name = 'player';
     scene.add(this.root);
     this.rig = createRig();
     this.root.add(this.rig.root);
-    const { mats, shadows } = buildHumanBody(this.rig, scene);
+    const { mats, shadows } = buildHumanBody(this.rig, scene, env);
     this.mats = mats;
     this.shadows = shadows;
 
