@@ -12,6 +12,10 @@ export function makeFeatureFrame({
   dominant = 'Right',
   includeHand = true,
   simulated = false,
+  world = false,
+  heightM = 0.1,
+  elbow3d = 150,
+  extension = 0.9,
   now = 0,
 } = {}) {
   const confidence = source === 'hand' ? handConfidence : Math.min(handConfidence, poseConfidence * 0.6);
@@ -25,6 +29,13 @@ export function makeFeatureFrame({
     elbow_angle_deg: elbow,
     hand_open_score: source === 'hand' ? openScore : 0,
   };
+  if (world) {
+    handFeature.world_available = true;
+    handFeature.wrist_height_m = heightM;
+    handFeature.elbow_angle_3d_deg = elbow3d;
+    handFeature.arm_extension = extension;
+    handFeature.wrist_world = [0.2, -heightM, 0.1];
+  }
   const hands = includeHand ? { [dominant]: handFeature } : {};
   return {
     schema_version: '2.0',
@@ -53,6 +64,13 @@ export function makeFeatureFrame({
       hand_confidence: includeHand ? confidence : 0,
       pose_confidence: poseConfidence,
       anchor_2d: includeHand ? handFeature.anchor : null,
+      ...(world ? {
+        world_available: true,
+        wrist_height_m: heightM,
+        elbow_angle_3d_deg: elbow3d,
+        arm_extension: extension,
+        wrist_world: [0.2, -heightM, 0.1],
+      } : { world_available: false }),
       hands,
     },
     metrics: { capture_fps: 30, inference_ms: 20, dropped_frames: 0 },

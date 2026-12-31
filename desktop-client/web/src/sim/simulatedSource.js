@@ -138,6 +138,53 @@ function buildPose(palmX, palmY, elbowX, elbowY) {
   return pts;
 }
 
+// 米制世界坐标映射（与视觉服务 MediaPipe world landmarks 约定一致：原点在髋中点，y 向下为正）
+const WORLD_SCALE_X = 1.75;
+const WORLD_SCALE_Y = 1.4;
+const WORLD_HIP_Y = 0.62;
+
+function toWorldX(x) { return round5((x - 0.5) * WORLD_SCALE_X); }
+function toWorldY(y) { return round5((y - WORLD_HIP_Y) * WORLD_SCALE_Y); }
+
+function buildPoseWorld(pose) {
+  return pose.map((p) => ({
+    id: p.id,
+    name: p.name,
+    x: toWorldX(p.x),
+    y: toWorldY(p.y),
+    z: 0,
+    visibility: p.visibility,
+  }));
+}
+
+function buildHandWorld(hand, palmX, palmY) {
+  return hand.landmarks.map((p) => ({
+    id: p.id,
+    name: p.name,
+    x: round5((p.x - palmX) * WORLD_SCALE_X),
+    y: round5((p.y - palmY) * WORLD_SCALE_Y),
+    z: 0,
+  }));
+}
+
+function angleAtElbow3d(shoulder, elbow, wrist) {
+  const ax = shoulder.x - elbow.x, ay = shoulder.y - elbow.y, az = shoulder.z - elbow.z;
+  const bx = wrist.x - elbow.x, by = wrist.y - elbow.y, bz = wrist.z - elbow.z;
+  const na = Math.hypot(ax, ay, az);
+  const nb = Math.hypot(bx, by, bz);
+  if (na < 1e-6 || nb < 1e-6) return 0;
+  const cos = Math.max(-1, Math.min(1, (ax * bx + ay * by + az * bz) / (na * nb)));
+  return Math.round((Math.acos(cos) * 180 / Math.PI) * 100) / 100;
+}
+
+function armExtension3d(shoulder, elbow, wrist) {
+  const d = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+  const upper = d(shoulder, elbow);
+  const fore = d(elbow, wrist);
+  if (upper + fore < 1e-6) return 0;
+  return Math.round(Math.max(0, Math.min(1, d(shoulder, wrist) / (upper + fore))) * 10000) / 10000;
+}
+
 /** 纯函数：按周期相位生成一帧模拟 landmarks。 */
 export function buildSimFrame(phase, { frameId = 0, nowMs = Date.now(), dominant = 'Right' } = {}) {
   const cur = sampleSimPose(phase);
@@ -176,6 +223,19 @@ export function buildSimFrame(phase, { frameId = 0, nowMs = Date.now(), dominant
       reverse(pose[i]);
     }
   }
+  // 3D 世界坐标（米制，原点在髋中点）与对应特征
+  const poseWorld = buildPoseWorld(pose);
+  const handWorld = buildHandWorld(hand, cur.palmX, cur.palmY);
+  const [shIdx, elIdx, wrIdx] = left ? [11, 13, 15] : [12, 14, 16];
+  const wSh = poseWorld[shIdx], wEl = poseWorld[elIdx], wWr = poseWorld[wrIdx];
+  const hipMidY = (poseWorld[23].y + poseWorld[24].y) * 0.5;
+  const world3d = {
+    elbow_angle_3d_deg: angleAtElbow3d(wSh, wEl, wWr),
+    arm_extension: armExtension3d(wSh, wEl, wWr),
+    wrist_height_m: Math.round((hipMidY - wWr.y) * 10000) / 10000,
+    wrist_world: [wWr.x, wWr.y, wWr.z],
+  };
+  Object.assign(handFeature, world3d);
   return {
     schema_version: '2.0',
     type: 'landmarks',
@@ -192,11 +252,13 @@ export function buildSimFrame(phase, { frameId = 0, nowMs = Date.now(), dominant
       right_hand_confidence: left ? 0 : 0.96,
     },
     pose_landmarks: pose,
+    pose_world_landmarks: poseWorld,
     hands: [
       {
         handedness: dominant,
         confidence: 0.96,
         landmarks: hand.landmarks,
+        world_landmarks: handWorld,
         palm_center: hand.palm,
       },
     ],
@@ -210,6 +272,8 @@ export function buildSimFrame(phase, { frameId = 0, nowMs = Date.now(), dominant
       hand_confidence: 0.96,
       pose_confidence: 0.95,
       anchor_2d: { ...handFeature.anchor },
+      world_available: true,
+      ...world3d,
       hands: { [dominant]: handFeature },
     },
     metrics: { capture_fps: SIM_FPS, inference_ms: 0, dropped_frames: 0, simulated: true },

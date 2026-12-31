@@ -251,6 +251,12 @@ export class Workbench {
     const hf = view.handFeature;
     e['m-velocity'].textContent = hf?.palm_velocity_2d ? `[${hf.palm_velocity_2d[0].toFixed(2)}, ${hf.palm_velocity_2d[1].toFixed(2)}]` : '--';
     e['m-elbow'].textContent = hf?.elbow_angle_deg ? `${Number(hf.elbow_angle_deg).toFixed(0)}°` : '--';
+    if (e['m-world']) {
+      const has3d = hf?.world_available !== false && Array.isArray(hf?.wrist_world);
+      e['m-world'].textContent = has3d
+        ? `${Number(hf.wrist_height_m) >= 0 ? '+' : ''}${Number(hf.wrist_height_m).toFixed(2)}m / ${Number(hf.elbow_angle_3d_deg || 0).toFixed(0)}°`
+        : '--';
+    }
 
     // ---- 校准条 ----
     const calStatus = e['cal-status'];

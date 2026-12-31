@@ -134,3 +134,28 @@ test('未检测到手部时不触发', () => {
   const frame = makeFeatureFrame({ includeHand: false, now: 0 });
   assert.equal(det.process(frame, { dominant: 'Right', state: 'BALL_ATTACHED', now: 0 }), null);
 });
+
+test('动作事件透传 3D 特征（手腕高度、3D 肘角、伸展度）', () => {
+  const det = new ActionDetector(motionCfg);
+  const samples = downwardSamples({ from: 0.52, to: 0.80, steps: 7 }).map((s, i) => ({
+    ...s,
+    world: true,
+    heightM: 0.3 - i * 0.06,
+    elbow3d: 128.5,
+    extension: 0.72,
+  }));
+  const events = feed(det, samples);
+  assert.equal(events.length, 1);
+  const f = events[0].features;
+  assert.equal(f.world_available, true);
+  assert.ok(f.wrist_height_m <= 0.3 && f.wrist_height_m >= -0.06, `height=${f.wrist_height_m}`);
+  assert.equal(f.elbow_angle_3d_deg, 128.5);
+  assert.equal(f.arm_extension, 0.72);
+
+  // 无 3D 时回退为 0/false，不抛错
+  const det2 = new ActionDetector(motionCfg);
+  const ev2 = feed(det2, downwardSamples({ from: 0.52, to: 0.80, steps: 7 }));
+  assert.equal(ev2[0].features.world_available, false);
+  assert.equal(ev2[0].features.wrist_height_m, 0);
+  assert.equal(ev2[0].features.elbow_angle_3d_deg, 0);
+});

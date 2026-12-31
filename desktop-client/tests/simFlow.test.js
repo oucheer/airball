@@ -157,3 +157,30 @@ test('摄像头停止结束训练并回到 NO_CAMERA', () => {
   assert.equal(engine.machine.state, STATES.NO_CAMERA);
   assert.equal(engine.training.isActive, false);
 });
+
+test('模拟帧带 3D 世界坐标与 3D 特征，投篮事件记录出手手腕高度', () => {
+  const phase = 6.86;
+  const frame = buildSimFrame(phase, { frameId: 1, nowMs: 6860, dominant: 'Right' });
+  assert.equal(frame.pose_world_landmarks.length, 33);
+  assert.equal(frame.hands[0].world_landmarks.length, 21);
+  assert.equal(frame.features.world_available, true);
+  assert.ok(frame.features.wrist_height_m > 0.3, `release height ${frame.features.wrist_height_m}`);
+  assert.ok(frame.features.elbow_angle_3d_deg > 90);
+  assert.ok(frame.features.arm_extension > 0.7);
+  // 髋中点为世界坐标原点附近
+  const hipsY = (frame.pose_world_landmarks[23].y + frame.pose_world_landmarks[24].y) / 2;
+  assert.ok(Math.abs(hipsY) < 1e-6);
+
+  const { engine, events, run, clock } = makeEngine();
+  engine.onCameraStarted(0);
+  run(0.1);
+  engine.startCalibration(clock.t);
+  run(3);
+  assert.ok(engine.startTraining(clock.t, 'SHOOTING'));
+  run(4);
+  const shot = events.find((e) => e.type === 'ACTION' && e.payload?.type === 'SHOT');
+  assert.ok(shot, 'shot event expected');
+  assert.equal(shot.payload.features.world_available, true);
+  assert.ok(shot.payload.features.wrist_height_m > 0.05, `wrist_height_m=${shot.payload.features.wrist_height_m}`);
+  assert.ok(shot.payload.features.elbow_angle_3d_deg > 0);
+});
