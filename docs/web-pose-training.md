@@ -133,4 +133,66 @@ python -u data/web_pose_tools/train_dashboard_server.py
 - **性能**：同一台 Intel UHD 核显、1440×900 下固定帧循环测得整帧约 13–14.5 ms，隐藏角色后约 11–13 ms（测试机负载波动较大，角色净增约 **1–3 ms/帧**）；实测剥离环境贴图几乎无变化，主要开销来自新增的贴图采样。为此只给皮肤/面部/头发/鞋/袜保留法线贴图，覆盖面积最大的球衣/短裤不加法线；引擎原有的自适应分辨率（<52 fps 时降采样）继续兜底。
 - 与第 7 节的对比：角色仍是 17 骨骼、32 个网格、约 2.2 万顶点，游戏逻辑/物理/计分未改动。
 
+> 第 9 节起，球员默认显示 MPFB 写实 GLB 模型，本节所述程序化人体保留为加载前的即时替身与离线回退。
+
+## 9. 本轮新增：Blender + MPFB2 写实球员模型（GLB 蒙皮网格）
+
+第 7、8 节的 07 号球员由代码程序化建模（胶囊/放样几何 + canvas 贴图）。本轮改为 **MakeHuman/MPFB 写实人体**：用 Blender 离线生成带骨骼、蒙皮、皮肤/头发贴图与篮球服的 `athlete.glb`，运行时由 `GLTFLoader` 加载并逐帧跟随原有 17 骨 IK 骨架。程序化人体保留为**即时替身**（GLB 到达前先显示，加载完成后自动移除并释放其贴图），离线或加载失败时场景仍可用。
+
+### 9.1 离线构建管线（`scripts/mpfb/build_athlete.py`）
+
+依赖安装在仓库之外，仓库内只保留脚本、骨骼数据和最终 GLB：
+
+| 组件 | 版本 / 位置 | 说明 |
+| --- | --- | --- |
+| Blender | 4.5.9 LTS 便携版（`D:/Apps/workbuddy/tools/blender-4.5.9-windows-x64`） | 无头运行 `--background --python scripts/mpfb/build_athlete.py` |
+| MPFB 2.0.18 | Blender 扩展 `bl_ext.user_default.mpfb` | `blender.exe --background --command extension install-file -r user_default -e <zip>`（不要加 `--factory-startup`） |
+| MakeHuman 系统资产 | `makehuman_system_assets_cc0.zip`（CC0） | 解压到 `%APPDATA%/Blender Foundation/Blender/4.5/extensions/.user/user_default/mpfb/`（皮肤、眼睛、头发、眉毛、睫毛、鞋、服装） |
+
+脚本步骤：
+
+1. **人体**：`HumanService.create_human(mask_helpers=True, detailed_helpers=True, ...)`，宏参数 `gender 1.0 / age 0.56 / muscle 0.82 / weight 0.40 / proportions 0.55 / height 0.673`（实测身高 1.9516 m；MakeHuman 的 height 宏是非线性映射，0.673 对应 1.95 m）。`detailed_helpers=True` 才能让关节定位组落在真实关节处。
+2. **骨架**：`add_builtin_rig(body, "game_engine", import_weights=True)`，53 骨（含手指），engine 只驱动其中 17 根，手指保持静止。
+3. **资产**：`HumanService.add_mhclo_asset(...)` 依次挂上 `shoes06`、`eyes/high-poly`、`hair/short04`、`eyebrow001`、`eyelashes01`；随后去掉形体键并应用 MASK 修改器（顺序反了会导致 `index out of range`）。
+4. **篮球服**：不从资产库取，而是从人体网格**按面筛选复制**出贴合体表的衣壳（球衣 `z 0.93–1.70`、短裤 `z 0.67–1.10`；剔除手臂/手部权重、圆领水平开孔），沿顶点法线外扩（球衣 0.022 m；短裤由腰部 0.024 m 渐变到裤脚 0.056 m），复制原有顶点组权重并绑定同一骨架，因此衣服和身体用同一套骨骼形变，不会穿模。球衣扎进短裤、短裤始终比球衣外扩约 2 mm，避免背部下摆露出橙色滚边。
+5. **程序化贴图**（纯 Python zlib 写 PNG，无 Pillow）：球衣 1024×512、短裤 512×256，深色布面 + 橙色侧条/领口/下摆/裤腰滚边 + 白色描边 + 背号 “07”。衣壳自带圆柱 UV，其中背心背面的柱面 UV 在背后观察时左右反向，所以号码先正常绘制再在纹理内**水平镜像**，且按柱面横纵比例把数字加宽；`0` 用椭圆环绘制。
+6. **测量与导出**：读取 17 个引擎关节世界坐标与肢段方向写入 `athleteShape.js`；`export_image_format="WEBP", export_image_quality=82` 把 GLB 从 10.8 MB 压到 **1.89 MB**（8 个网格、约 1.95 万顶点 / 3.7 万三角形）。
+
+重建命令（改动脚本后执行，约 9 秒）：
+
+```powershell
+& "D://Apps//workbuddy//tools//blender-4.5.9-windows-x64//blender.exe" --background `
+  --python "D://Apps//workbuddy//files//basketball//scripts//mpfb//build_athlete.py" -- --save-blend
+```
+
+输出：`desktop-client/web/assets/athlete/athlete.glb`、`desktop-client/web/src/interaction/athleteShape.js`、`scripts/mpfb/athlete_rig.json`、`scripts/mpfb/athlete_source.blend`（可用 `--render` 追加 Blender 预览，但无头机器上 Eevee 可能很慢，默认关闭）。
+
+### 9.2 运行时接入
+
+| 文件 | 内容 |
+| --- | --- |
+| `desktop-client/web/src/interaction/athleteShape.js`（生成） | `TOTAL_HEIGHT`、17 关节 `REST` 坐标、6 类肢段 `DIRS` 单位向量 |
+| `desktop-client/web/src/interaction/humanRig.js` | `DIM` 改为从 `athleteShape.js` 计算（不再手写常量），`createRig()` 直接用 MPFB 静止姿态（MakeHuman A-pose）建立 17 骨层级；接口、骨骼顺序、蒙皮索引不变 |
+| `desktop-client/web/src/interaction/athleteBody.js`（新增） | `loadAthlete(rig, parent, env)` 异步加载 GLB；`createAthlete()` 收集蒙皮网格并按材质名调节渲染参数：头发 `alphaTest 0.35` 双面、眉毛/睫毛 `alphaTest 0.12`（避免被裁掉）、眼球低粗糙度、皮肤/鞋/衣料分别设置环境反射强度；全部 `transparent=false` 避免排序问题。`sync()` 每帧把 engine 骨骼世界四元数映射到 GLB 骨骼：`q_local = q_parentWorld⁻¹ · q_engineWorld · restWorldQ`，`hips` 额外同步位置 |
+| `desktop-client/web/src/interaction/player.js` | 构造时先建程序化人体并记录 `fallbackParts`，同时发起 `loadAthlete`；成功后 `_dropFallback()` 移除替身网格并 `disposeHumanTextures()`，失败只 `console.warn`。站姿/下蹲/起跳/出手高度改用 `DIM`；`update()` 末尾 `rigRoot.updateMatrixWorld(true); athlete.sync()` |
+| `desktop-client/web/vendor/GLTFLoader.js`、`BufferGeometryUtils.js`、`SkeletonUtils.js` | 从 `node_modules/three/examples/jsm` 复制并改写 import 为 `./three.module.js`，保持项目 vendored 前端、无需打包器 |
+
+骨骼映射（engine 的 `L` 在 -X，MakeHuman 按角色自身左右命名，所以后缀互换）：`upperArmL→upperarm_r`、`forearmL→lowerarm_r`、`handL→hand_r`、`thighL→thigh_r`、`shinL→calf_r`、`footL→foot_r`，`hips→pelvis`、`spine→spine_01`、`chest→spine_03`、`neck→neck_01`、`head→head`，右侧同理。
+
+### 9.3 验证、性能与局限
+
+- 单元测试 `npm --prefix desktop-client test` **79/79 通过**：`tests/humanRig.test.js` 适配新比例（髋高 54.8%、肩高 80.6%、膝高 28.5%、头底 91.7% 身高）并新增静止方向单位长度/左右镜像对称测试。
+- 无头 Edge 实机截图见 `docs/images/pose-human-3d/mpfb_*.png`：训练馆全景、正面持球、背面号码 “07”、上半身与头部特写、侧面。GLB 在页面就绪后约 **137 ms** 完成解析并挂载（本机缓存，8 个网格）。
+- 帧率：与第 8 节程序化人体版本用同一 `tests/e2e/gym.mjs` 对比，1080p 无头 Edge 均为 27–28 fps（负载波动范围内无可见回退）；仅 17 根骨骼每帧做四元数复制，`frustumCulled=false` 避免骨骼动画下的视锥误裁。
+- **已知局限**：衣壳是从人体表面切出的紧身壳（非布料模拟），抬手时肩部/腋下会有轻微拉扯；头发是卡片贴图（发际线在极近特写下可见锯齿）；背号与侧条是贴图而非独立印字；GLB 与贴图总计约 1.9 MB 仍会按时长增加首屏加载；无头机器上无法用 Eevee 渲染离线预览，外观迭代依靠浏览器截图。
+- 许可：人体网格与皮肤/头发/鞋等资产来自 MakeHuman 社区系统包（**CC0**），MPFB 仅为离线建模工具（GPLv3，不随仓库分发、不参与运行时）；`scripts/mpfb/tex/` 与 `*.blend` 为构建产物，已在 `.gitignore` 中排除。
+
+![写实球员：训练馆全景](../images/pose-human-3d/mpfb_ingame_full.png)
+
+![写实球员：正面持球](../images/pose-human-3d/mpfb_front.png)
+
+![写实球员：背面 07 号](../images/pose-human-3d/mpfb_back.png)
+
+![写实球员：头部特写](../images/pose-human-3d/mpfb_head.png)
+
 采集数据仅含人体/手部关键点坐标与推理指标，不含摄像头图像或音频。

@@ -1,28 +1,38 @@
 import * as T from '../../vendor/three.module.js';
+import { DIRS, REST, TOTAL_HEIGHT } from './athleteShape.js';
 
 // Human rig used by the 3D player. Units are metres in player-root space,
 // with the ground at y = 0 and the athlete facing +Z. The player stands in
 // the rear third of the stage so the ball (z ~ 0) is in front of the torso.
+//
+// The rest pose (athleteShape.js) is generated from the MPFB/MakeHuman
+// game_engine skeleton of the realistic athlete mesh, so the skinned GLB and
+// this IK rig share identical joint positions and rest directions.
 export const BASE_Z = -0.46;
 
+const len = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+const rest = Object.freeze(Object.fromEntries(
+  Object.entries(REST).map(([k, v]) => [k, Object.freeze(new T.Vector3(v[0], v[1], v[2]))]),
+));
+
 export const DIM = Object.freeze({
-  totalHeight: 1.95,
-  hipsY: 1.0,
-  spineY: 1.145,
-  chestY: 1.36,
-  neckY: 1.60,
-  headY: 1.695,
-  shoulderX: 0.212,
-  shoulderY: 1.535,
-  upperArm: 0.345,
-  forearm: 0.305,
-  hand: 0.185,
-  hipJointX: 0.094,
-  hipJointY: 0.965,
-  kneeY: 0.515,
-  ankleY: 0.088,
-  thigh: 0.45,
-  shin: 0.427,
+  totalHeight: TOTAL_HEIGHT,
+  hipsY: REST.hips[1],
+  spineY: REST.spine[1],
+  chestY: REST.chest[1],
+  neckY: REST.neck[1],
+  headY: REST.head[1],
+  shoulderX: Math.abs(REST.upperArmL[0]),
+  shoulderY: REST.upperArmL[1],
+  upperArm: len(REST.upperArmL, REST.forearmL),
+  forearm: len(REST.forearmL, REST.handL),
+  hand: 0.2,
+  hipJointX: Math.abs(REST.thighL[0]),
+  hipJointY: REST.thighL[1],
+  kneeY: REST.shinL[1],
+  ankleY: REST.footL[1],
+  thigh: len(REST.thighL, REST.shinL),
+  shin: len(REST.shinL, REST.footL),
 });
 
 // Bone order is also the skin-index order. Keep it stable: geometry builders
@@ -36,58 +46,35 @@ export const BONE_ORDER = [
 ];
 export const BONE_INDEX = Object.freeze(Object.fromEntries(BONE_ORDER.map((n, i) => [n, i])));
 
-const S = BASE_Z;
-const upperArmDir = s => new T.Vector3(s * 0.17, -1, 0.02).normalize();
-const forearmDir = s => new T.Vector3(s * 0.10, -1, 0.10).normalize();
-const handDir = s => new T.Vector3(s * 0.04, -0.99, 0.12).normalize();
+/** Rest direction (unit vector) of each limb segment for a side key. */
+export function restDirs() {
+  const v = a => new T.Vector3(a[0], a[1], a[2]);
+  const dirs = { upperArm: {}, forearm: {}, hand: {}, thigh: {}, shin: {}, foot: {} };
+  for (const key of ['L', 'R']) {
+    dirs.upperArm[key] = v(DIRS.upperArm[key]);
+    dirs.forearm[key] = v(DIRS.forearm[key]);
+    dirs.hand[key] = v(DIRS.hand[key]);
+    dirs.thigh[key] = v(DIRS.thigh[key]);
+    dirs.shin[key] = v(DIRS.shin[key]);
+    dirs.foot[key] = v(DIRS.foot[key]);
+  }
+  return dirs;
+}
+
+const PARENTS = {
+  hips: null, spine: 'hips', chest: 'spine', neck: 'chest', head: 'neck',
+  upperArmL: 'chest', forearmL: 'upperArmL', handL: 'forearmL',
+  upperArmR: 'chest', forearmR: 'upperArmR', handR: 'forearmR',
+  thighL: 'hips', shinL: 'thighL', footL: 'shinL',
+  thighR: 'hips', shinR: 'thighR', footR: 'shinR',
+};
 
 /**
- * Build the rest skeleton. Rest pose: upright A-pose, arms hanging slightly
- * away from the torso, feet flat and pointing forward.
+ * Build the rest skeleton from the athlete joints. Rest pose: the MakeHuman
+ * A-pose captured by the MPFB export (arms angled down/out, feet planted).
  */
 export function createRig() {
-  const rest = {
-    hips: new T.Vector3(0, DIM.hipsY, S),
-    spine: new T.Vector3(0, DIM.spineY, S),
-    chest: new T.Vector3(0, DIM.chestY, S),
-    neck: new T.Vector3(0, DIM.neckY, S),
-    head: new T.Vector3(0, DIM.headY, S),
-  };
-  const dirs = { upperArm: {}, forearm: {}, hand: {}, thigh: {}, shin: {}, foot: {} };
-
-  for (const key of ['L', 'R']) {
-    const s = key === 'L' ? -1 : 1;
-    const shoulder = new T.Vector3(s * DIM.shoulderX, DIM.shoulderY, S);
-    const du = upperArmDir(s);
-    const elbow = shoulder.clone().addScaledVector(du, DIM.upperArm);
-    const df = forearmDir(s);
-    const wrist = elbow.clone().addScaledVector(df, DIM.forearm);
-    dirs.upperArm[key] = du;
-    dirs.forearm[key] = df;
-    dirs.hand[key] = handDir(s);
-    rest[`upperArm${key}`] = shoulder;
-    rest[`forearm${key}`] = elbow;
-    rest[`hand${key}`] = wrist;
-
-    const hipJoint = new T.Vector3(s * DIM.hipJointX, DIM.hipJointY, S);
-    const knee = new T.Vector3(s * 0.098, DIM.kneeY, S + 0.004);
-    const ankle = new T.Vector3(s * 0.103, DIM.ankleY, S + 0.004);
-    dirs.thigh[key] = knee.clone().sub(hipJoint).normalize();
-    dirs.shin[key] = ankle.clone().sub(knee).normalize();
-    dirs.foot[key] = new T.Vector3(s * 0.20, 0, 1).normalize();
-    rest[`thigh${key}`] = hipJoint;
-    rest[`shin${key}`] = knee;
-    rest[`foot${key}`] = ankle;
-  }
-
-  const parents = {
-    hips: null, spine: 'hips', chest: 'spine', neck: 'chest', head: 'neck',
-    upperArmL: 'chest', forearmL: 'upperArmL', handL: 'forearmL',
-    upperArmR: 'chest', forearmR: 'upperArmR', handR: 'forearmR',
-    thighL: 'hips', shinL: 'thighL', footL: 'shinL',
-    thighR: 'hips', shinR: 'thighR', footR: 'shinR',
-  };
-
+  const dirs = restDirs();
   const root = new T.Group();
   root.name = 'athlete-rig';
   const bones = {};
@@ -95,14 +82,15 @@ export function createRig() {
   for (const name of BONE_ORDER) {
     const bone = new T.Bone();
     bone.name = name;
-    const parentName = parents[name];
+    const parentName = PARENTS[name];
+    const pos = new T.Vector3().copy(rest[name]);
     if (parentName) {
-      bone.position.copy(rest[name]).sub(rest[parentName]);
+      pos.sub(rest[parentName]);
       bones[parentName].add(bone);
     } else {
-      bone.position.copy(rest[name]);
       root.add(bone);
     }
+    bone.position.copy(pos);
     bones[name] = bone;
     list.push(bone);
   }

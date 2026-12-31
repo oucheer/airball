@@ -1,6 +1,8 @@
 import * as T from '../../vendor/three.module.js';
 import { BASE_Z, DIM, createRig } from './humanRig.js';
 import { buildHumanBody } from './humanBody.js';
+import { disposeHumanTextures } from './humanTextures.js';
+import { loadAthlete } from './athleteBody.js';
 
 const V = T.Vector3;
 const Q = T.Quaternion;
@@ -47,9 +49,20 @@ export class Player {
     scene.add(this.root);
     this.rig = createRig();
     this.root.add(this.rig.root);
+    // Procedural body renders immediately; the realistic MPFB mesh replaces it
+    // as soon as the GLB resolves (fallback stays if loading fails).
     const { mats, shadows } = buildHumanBody(this.rig, scene, env);
+    this.fallbackParts = [];
+    this.rig.root.traverse(obj => { if (obj.isMesh) this.fallbackParts.push(obj); });
     this.mats = mats;
     this.shadows = shadows;
+    this.athlete = null;
+    loadAthlete(this.rig, this.root, env).then(athlete => {
+      this.athlete = athlete;
+      this._dropFallback();
+    }).catch(err => {
+      console.warn('[player] realistic athlete GLB unavailable, keeping procedural body:', err?.message || err);
+    });
 
     // Kept as a proxy for diagnostics / tests: follows the chest bone.
     this.torso = new T.Object3D();
@@ -70,6 +83,16 @@ export class Player {
       e: new E(),
     };
     this.resetPose();
+  }
+
+  _dropFallback() {
+    for (const part of this.fallbackParts) {
+      part.parent?.remove(part);
+      part.geometry?.dispose();
+      for (const mat of Array.isArray(part.material) ? part.material : [part.material]) mat?.dispose?.();
+    }
+    this.fallbackParts = [];
+    disposeHumanTextures();
   }
 
   resetPose() {
@@ -123,7 +146,7 @@ export class Player {
     const lift = this.follow * 0.12;
     const breathe = Math.sin(this.time * 1.7) * 0.007;
     const pitch = clamp(0.055 + bend * 1.45 + breathe, -0.2, 0.8);
-    const hipY = 0.992 - bend * 0.93 + lift + Math.sin(this.time * 2.6) * 0.004;
+    const hipY = DIM.hipsY - 0.008 - bend * 0.93 + lift + Math.sin(this.time * 2.6) * 0.004;
     const hipZ = BASE_Z - bend * 0.09;
     const hips = bones.hips;
     hips.position.set(this.shift, hipY, hipZ);
@@ -142,7 +165,7 @@ export class Player {
       thigh.getWorldPosition(t.a); // hip joint follows the pelvis
       const ankle = t.b.set(
         s * 0.136 + this.shift * 0.08,
-        0.088 + lift * 0.55,
+        DIM.ankleY + lift * 0.55,
         R[`foot${key}`].z + (s === side ? 0.048 : -0.012),
       );
       const { joint: knee, end } = solveLimb(t.a, ankle, t.c.set(s * 0.24, 0.05, 1), DIM.thigh, DIM.shin);
@@ -230,7 +253,7 @@ export class Player {
     }
 
     // ---- Neck & head: look toward the ball, clamp within cervical range ----
-    const headPos = t.a.set(0, 1.80 + lift, BASE_Z + 0.02);
+    const headPos = t.a.set(0, DIM.headY + 0.105 + lift, BASE_Z + 0.02);
     t.b.copy(ball).sub(headPos);
     const yawH = clamp(Math.atan2(t.b.x, Math.max(0.2, t.b.z)), -0.65, 0.65);
     const pitchH = clamp(-Math.atan2(t.b.y, Math.hypot(t.b.x, t.b.z)), -0.4, 0.42);
@@ -238,6 +261,7 @@ export class Player {
     bones.head.quaternion.setFromEuler(t.e.set(pitchH * 0.46, yawH * 0.50, 0, 'YXZ'));
 
     rigRoot.updateMatrixWorld(true);
+    this.athlete?.sync();
     bones.chest.getWorldPosition(this.torso.position);
     this.shadows.shade.position.set(this.shift * 0.6, 0.004, BASE_Z + 0.02);
     this.shadows.shade.scale.set(0.92 * (1 - 0.25 * this.follow), 0.62 * (1 - 0.2 * this.follow), 1);

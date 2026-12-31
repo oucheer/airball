@@ -40,8 +40,28 @@ test('rest pose has human proportions and consistent bone lengths', () => {
     assert.ok(hip.x * s > 0 && ankle.x * s > 0);
   }
   const head = pos('head'), foot = pos('footL'), hips = pos('hips');
-  // standing height: ankle joint + shoe thickness to hair top ~ 1.95 m
-  assert.ok(hips.y > 0.97 && hips.y < 1.02);
-  assert.ok(head.y - foot.y > 1.5);
-  assert.ok(DIM.totalHeight / (DIM.headY + 0.2) < 9.2, 'roughly 8-head athletic proportions');
+  // Anthropometric ratios of the MPFB athlete (1.95 m): the hip joint sits a
+  // little above mid-height, shoulders around 80 %, head base near 92 %.
+  assert.ok(hips.y / DIM.totalHeight > 0.52 && hips.y / DIM.totalHeight < 0.57);
+  assert.ok(DIM.shoulderY / DIM.totalHeight > 0.78 && DIM.shoulderY / DIM.totalHeight < 0.84);
+  assert.ok(DIM.kneeY / DIM.totalHeight > 0.26 && DIM.kneeY / DIM.totalHeight < 0.31);
+  assert.ok(head.y - foot.y > 1.6);
+  assert.ok(DIM.headY / DIM.totalHeight > 0.90 && DIM.headY / DIM.totalHeight < 0.94);
+  // left/right symmetry of the rest skeleton
+  assert.ok(Math.abs(pos('upperArmL').x + pos('upperArmR').x) < 1e-6);
+  assert.ok(Math.abs(pos('footL').x + pos('footR').x) < 1e-6);
+});
+
+test('rest directions are unit length and mirror-symmetric', () => {
+  const rig = createRig();
+  for (const [seg, dirs] of Object.entries(rig.dirs)) {
+    for (const key of ['L', 'R']) {
+      const d = dirs[key];
+      assert.ok(Math.abs(d.length() - 1) < 1e-4, `${seg}.${key} must be a unit vector`);
+    }
+    const l = dirs.L, r = dirs.R;
+    // mirrored across X; Y and Z components are shared
+    assert.ok(Math.abs(l.x + r.x) < 1e-4, `${seg} X mirror`);
+    assert.ok(Math.abs(l.y - r.y) < 1e-4 && Math.abs(l.z - r.z) < 1e-4, `${seg} YZ shared`);
+  }
 });

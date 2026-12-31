@@ -90,7 +90,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\bootstrap_windows.ps1
 | --- | --- |
 | [视觉服务](vision-service/app/) | OpenCV 采集、MediaPipe 姿态与手部推理、One Euro 平滑、HTTP 预览和 WebSocket 关键点流 `/v1/landmarks`。 |
 | [交互引擎](desktop-client/web/src/core/engine.js) | 串联校准、坐标映射、动作状态机、追踪恢复和训练计时。 |
-| [3D 场馆](desktop-client/web/src/interaction/) | Three.js 场馆、地板反射、灯光、球员双臂 IK、下肢动画、镜头、篮球和动态篮网。 |
+| [3D 场馆](desktop-client/web/src/interaction/) | Three.js 场馆、地板反射、灯光、写实球员（GLB 蒙皮网格 + 17 骨 IK 重定向）、镜头、篮球和动态篮网。 |
 | [篮球物理](desktop-client/web/src/basketball/) | cannon-es 模拟飞行、反弹与碰撞。球心自上向下穿过篮筐并继续下降后确认得分；镜头和篮网动效不改变判定。 |
 | [训练与界面](desktop-client/web/src/ui/) | 画中画、骨架叠加、训练控制、统计、诊断与摘要。另见[模拟关键点源](desktop-client/web/src/sim/simulatedSource.js)。 |
 
@@ -116,10 +116,10 @@ npm --prefix desktop-client run e2e:gym
 
 ### 当前范围
 
-Airball 2.0 目前是训练馆第一阶段可玩版本。07 号球员为本地程序化建模的蒙皮骨骼角色（17 根骨骼：骨盆—脊柱—胸—颈—头、双臂、双腿，身高约 1.95 m 的运动员比例，无外部 3D 资产依赖）：躯干随下蹲/起跳与肩髋关键点摆动，双腿以落地锁定的 IK 屈膝，双臂按关键点 IK 重定向、手掌朝向篮球并随出手压腕，头部注视篮球。皮肤、面部、头发、球鞋与针织物使用运行时 canvas 生成的 PBR 贴图（反照率/法线/粗糙度），并接入一张轻量场馆环境贴图提供眼球与鞋面的反射。单摄像头深度为虚拟估计，不代表真实距离或出手速度。
+Airball 2.0 目前是训练馆第一阶段可玩版本。07 号球员是内置的写实运动员模型（`desktop-client/web/assets/athlete/athlete.glb`，约 1.9 MB，由 Blender + MPFB2 / MakeHuman CC0 资产离线生成，身高 1.95 m，含皮肤、头发、球鞋与篮球服贴图），由 17 根骨骼的 IK 骨架驱动（骨盆—脊柱—胸—颈—头、双臂、双腿）：躯干随下蹲/起跳与肩髋关键点摆动，双腿以落地锁定的 IK 屈膝，双臂按关键点 IK 重定向、手掌朝向篮球并随出手压腕，头部注视篮球。模型加载前或离线时先用程序化人体替身占位，加载完成后自动替换并释放替身贴图；球员材质接入一张轻量场馆环境贴图提供眼球与鞋面的反射。单摄像头深度为虚拟估计，不代表真实距离或出手速度。
 
 **稳定 60 FPS 是目标。** 新场馆已通过模拟训练和多尺寸浏览器检查，真人全流程、长时间帧率与端到端延迟仍需实测。[旧版验收报告](docs/ACCEPTANCE_REPORT.md)和[旧版限制说明](docs/KNOWN_LIMITATIONS.md)记录的是早期工作台，不能作为当前场馆的性能结论。
 
 ## 素材与许可
 
-场馆、球员、篮球及其纹理由本地代码生成。随仓库分发的第三方资源：[Three.js](desktop-client/web/vendor/THREE_LICENSE.txt)、[cannon-es](desktop-client/web/vendor/CANNON_ES_LICENSE.txt)、[Lucide 图标](desktop-client/web/vendor/lucide/LICENSE)、[MediaPipe 模型来源与校验](vision-service/models/MODELS.md)。
+场馆、篮球、程序化替身球员及其纹理由本地代码生成；07 号写实球员模型与贴图由构建脚本 [scripts/mpfb/build_athlete.py](scripts/mpfb/build_athlete.py) 离线生成，人体网格、皮肤、头发、眼睛、鞋子来自 MakeHuman 社区系统资产包（CC0），离线建模工具为 MPFB 2.0.18（GPLv3，不随仓库分发）。随仓库分发的第三方资源：[Three.js](desktop-client/web/vendor/THREE_LICENSE.txt)、[cannon-es](desktop-client/web/vendor/CANNON_ES_LICENSE.txt)、[Lucide 图标](desktop-client/web/vendor/lucide/LICENSE)、[MediaPipe 模型来源与校验](vision-service/models/MODELS.md)。
