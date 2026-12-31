@@ -23,15 +23,16 @@ VID_DIR = ROOT / "data" / "web_videos"
 RAW_DIR = VID_DIR / "raw"
 
 
-def wanted_ids(all_candidates: bool) -> list[str]:
-    seq_ids = sorted(p.stem.split("_")[1] for p in (VID_DIR / "seq").glob("mixkit_*.json"))
+def wanted_ids(all_candidates: bool, extra_ids: list[str] | None = None) -> list[str]:
+    ids = {p.stem.split("_")[1] for p in (VID_DIR / "seq").glob("mixkit_*.json")}
     if all_candidates:
         import json
 
         cands = json.loads((VID_DIR / "candidates.json").read_text(encoding="utf-8"))
-        ids = {str(c["id"]) for c in cands if c.get("source") == "mixkit" and c.get("url_720")}
-        return sorted(ids, key=int)
-    return seq_ids
+        ids |= {str(c["id"]) for c in cands if c.get("source") == "mixkit" and c.get("url_720")}
+    for raw in extra_ids or []:
+        ids |= {v.strip() for v in raw.split(",") if v.strip()}
+    return sorted(ids, key=int)
 
 
 def download_one(vid: str, url: str) -> str:
@@ -52,21 +53,26 @@ def download_one(vid: str, url: str) -> str:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--all-candidates", action="store_true", help="Download all candidates in candidates.json, not only used ones")
+    ap.add_argument("--ids", default="", help="Comma-separated extra Mixkit ids to download/extract, e.g. 44446,44455")
     ap.add_argument("--extract-pose", action="store_true", help="Re-extract 10Hz MediaPipe PoseLandmarker 33-point sequences (skipped if seq json exists)")
     args = ap.parse_args()
 
     import json
 
     cands = {str(c["id"]): c for c in json.loads((VID_DIR / "candidates.json").read_text(encoding="utf-8"))}
-    ids = wanted_ids(args.all_candidates)
+    ids = wanted_ids(args.all_candidates, [args.ids] if args.ids else None)
     tasks = []
     for vid in ids:
         url = cands.get(vid, {}).get("url_720") or f"https://assets.mixkit.co/videos/{vid}/{vid}-720.mp4"
         tasks.append((vid, url))
 
     with ThreadPoolExecutor(max_workers=4) as ex:
-        for msg in ex.map(lambda t: download_one(*t), tasks):
-            print(msg)
+        futures = [(vid, ex.submit(download_one, vid, url)) for vid, url in tasks]
+        for vid, fut in futures:
+            try:
+                print(fut.result())
+            except Exception as exc:  # noqa: BLE001 - one dead URL must not abort the batch
+                print(f"fail {vid}: {exc}")
 
     if args.extract_pose:
         import cv2

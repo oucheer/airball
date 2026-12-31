@@ -1,6 +1,6 @@
 {
   "dataset_version": "web_action_dataset_v1",
-  "created_at": "2026-12-28T20:33:57.074826",
+  "created_at": "2026-12-31T10:34:57.831665",
   "source_license": "Mixkit Stock Video Free License (https://mixkit.co/license/)",
   "pose_extractor": "MediaPipe PoseLandmarker pose_landmarker_lite.task (33 landmarks, ~10 Hz offline IMAGE mode)",
   "labels": [
@@ -173,6 +173,90 @@
       },
       {
         "interval_id": "iv_13",
+        "clip": "44456",
+        "label": "dribble",
+        "split": "train",
+        "t": [
+          0.9,
+          3.4
+        ],
+        "windows": 7,
+        "note": "new download: indoor full-body dribble drive"
+      },
+      {
+        "interval_id": "iv_14",
+        "clip": "44456",
+        "label": "shoot",
+        "split": "train",
+        "t": [
+          4.4,
+          5.7
+        ],
+        "windows": 2,
+        "note": "new download: indoor jump finish at the rim"
+      },
+      {
+        "interval_id": "iv_15",
+        "clip": "2273",
+        "label": "dribble",
+        "split": "train",
+        "t": [
+          1.0,
+          10.0
+        ],
+        "windows": 33,
+        "note": "new download: outdoor full-body dribble"
+      },
+      {
+        "interval_id": "iv_16",
+        "clip": "2289",
+        "label": "dribble",
+        "split": "train",
+        "t": [
+          0.8,
+          7.8
+        ],
+        "windows": 25,
+        "note": "new download: park full-body dribble"
+      },
+      {
+        "interval_id": "iv_17",
+        "clip": "44450",
+        "label": "shoot",
+        "split": "train",
+        "t": [
+          14.0,
+          15.4
+        ],
+        "windows": 2,
+        "note": "new download: same actor jump shot A"
+      },
+      {
+        "interval_id": "iv_18",
+        "clip": "44450",
+        "label": "shoot",
+        "split": "train",
+        "t": [
+          18.2,
+          19.0
+        ],
+        "windows": 0,
+        "note": "new download: same actor jump shot B"
+      },
+      {
+        "interval_id": "iv_19",
+        "clip": "44450",
+        "label": "shoot",
+        "split": "train",
+        "t": [
+          22.4,
+          23.4
+        ],
+        "windows": 1,
+        "note": "new download: same actor jump shot C"
+      },
+      {
+        "interval_id": "iv_20",
         "clip": "2282",
         "label": "dribble",
         "split": "val",
@@ -184,7 +268,7 @@
         "note": "VAL unseen person: side-view full-body dribble"
       },
       {
-        "interval_id": "iv_14",
+        "interval_id": "iv_21",
         "clip": "13846",
         "label": "idle",
         "split": "val",
@@ -196,7 +280,7 @@
         "note": "VAL unseen person: standing holding ball at waist"
       },
       {
-        "interval_id": "iv_15",
+        "interval_id": "iv_22",
         "clip": "13717",
         "label": "idle",
         "split": "val",
@@ -208,7 +292,7 @@
         "note": "VAL unseen person: holding ball at hip standing"
       },
       {
-        "interval_id": "iv_16",
+        "interval_id": "iv_23",
         "clip": "13704",
         "label": "distract",
         "split": "val",
@@ -220,7 +304,7 @@
         "note": "VAL unseen person: finger-spin / holding ball near head"
       },
       {
-        "interval_id": "iv_17",
+        "interval_id": "iv_24",
         "clip": "2288",
         "label": "shoot",
         "split": "val",
@@ -232,7 +316,7 @@
         "note": "VAL unseen person: side-view jump shot 1"
       },
       {
-        "interval_id": "iv_18",
+        "interval_id": "iv_25",
         "clip": "2288",
         "label": "shoot",
         "split": "val",
@@ -244,7 +328,7 @@
         "note": "VAL unseen person: side-view jump shot 2"
       },
       {
-        "interval_id": "iv_19",
+        "interval_id": "iv_26",
         "clip": "746",
         "label": "shoot",
         "split": "val",
@@ -265,11 +349,11 @@
       "val": 26
     },
     "dribble": {
-      "train": 63,
+      "train": 128,
       "val": 13
     },
     "shoot": {
-      "train": 16,
+      "train": 21,
       "val": 11
     },
     "distract": {
@@ -283,7 +367,7 @@
     "random_forest": {
       "val_accuracy": 0.9625,
       "val_macro_f1": 0.9728,
-      "train_actor_group_cv_macro_f1": 0.2837,
+      "train_actor_group_cv_macro_f1": 0.5443,
       "val_confusion_matrix": [
         [
           23,
@@ -310,23 +394,23 @@
           30
         ]
       ],
-      "fit_seconds": 9.46
+      "fit_seconds": 9.1
     },
     "extra_trees": {
-      "val_accuracy": 0.8625,
-      "val_macro_f1": 0.8734,
-      "train_actor_group_cv_macro_f1": 0.2898,
+      "val_accuracy": 0.925,
+      "val_macro_f1": 0.9447,
+      "train_actor_group_cv_macro_f1": 0.5498,
       "val_confusion_matrix": [
         [
-          17,
+          20,
           0,
           0,
-          9
+          6
         ],
         [
           0,
-          11,
-          2,
+          13,
+          0,
           0
         ],
         [
@@ -342,12 +426,12 @@
           30
         ]
       ],
-      "fit_seconds": 5.03
+      "fit_seconds": 5.56
     },
     "logreg": {
-      "val_accuracy": 0.55,
-      "val_macro_f1": 0.517,
-      "train_actor_group_cv_macro_f1": 0.3189,
+      "val_accuracy": 0.6125,
+      "val_macro_f1": 0.5993,
+      "train_actor_group_cv_macro_f1": 0.5299,
       "val_confusion_matrix": [
         [
           2,
@@ -357,41 +441,9 @@
         ],
         [
           0,
-          7,
-          6,
-          0
-        ],
-        [
-          0,
-          0,
-          7,
-          4
-        ],
-        [
-          2,
-          0,
-          0,
-          28
-        ]
-      ],
-      "fit_seconds": 0.09
-    },
-    "mlp": {
-      "val_accuracy": 0.9,
-      "val_macro_f1": 0.8737,
-      "train_actor_group_cv_macro_f1": 0.3171,
-      "val_confusion_matrix": [
-        [
-          25,
-          0,
-          0,
-          1
-        ],
-        [
-          0,
           8,
-          1,
-          4
+          2,
+          3
         ],
         [
           0,
@@ -406,7 +458,39 @@
           30
         ]
       ],
-      "fit_seconds": 6.54
+      "fit_seconds": 0.17
+    },
+    "mlp": {
+      "val_accuracy": 0.9375,
+      "val_macro_f1": 0.9169,
+      "train_actor_group_cv_macro_f1": 0.6035,
+      "val_confusion_matrix": [
+        [
+          25,
+          0,
+          0,
+          1
+        ],
+        [
+          0,
+          9,
+          2,
+          2
+        ],
+        [
+          0,
+          0,
+          11,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          30
+        ]
+      ],
+      "fit_seconds": 9.33
     }
   },
   "best_model_per_class_val": {
@@ -446,7 +530,7 @@
   },
   "val_by_interval": [
     {
-      "interval_id": "iv_13",
+      "interval_id": "iv_20",
       "clip_id": "mixkit_2282",
       "label": "dribble",
       "zh": "运球",
@@ -465,7 +549,7 @@
       "note": "VAL unseen person: side-view full-body dribble"
     },
     {
-      "interval_id": "iv_14",
+      "interval_id": "iv_21",
       "clip_id": "mixkit_13846",
       "label": "idle",
       "zh": "静止/站立",
@@ -484,7 +568,7 @@
       "note": "VAL unseen person: standing holding ball at waist"
     },
     {
-      "interval_id": "iv_15",
+      "interval_id": "iv_22",
       "clip_id": "mixkit_13717",
       "label": "idle",
       "zh": "静止/站立",
@@ -503,7 +587,7 @@
       "note": "VAL unseen person: holding ball at hip standing"
     },
     {
-      "interval_id": "iv_16",
+      "interval_id": "iv_23",
       "clip_id": "mixkit_13704",
       "label": "distract",
       "zh": "干扰/持球把玩",
@@ -522,7 +606,7 @@
       "note": "VAL unseen person: finger-spin / holding ball near head"
     },
     {
-      "interval_id": "iv_17",
+      "interval_id": "iv_24",
       "clip_id": "mixkit_2288",
       "label": "shoot",
       "zh": "投篮",
@@ -541,7 +625,7 @@
       "note": "VAL unseen person: side-view jump shot 1"
     },
     {
-      "interval_id": "iv_18",
+      "interval_id": "iv_25",
       "clip_id": "mixkit_2288",
       "label": "shoot",
       "zh": "投篮",
@@ -560,7 +644,7 @@
       "note": "VAL unseen person: side-view jump shot 2"
     },
     {
-      "interval_id": "iv_19",
+      "interval_id": "iv_26",
       "clip_id": "mixkit_746",
       "label": "shoot",
       "zh": "投篮",

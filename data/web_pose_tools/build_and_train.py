@@ -46,6 +46,15 @@ INTERVALS = [
     ("2278", "shoot", 2.8, 4.5, "train", "F_red_front", "frontal full-body chin hold -> release -> follow-through"),
     ("2278", "shoot", 9.7, 11.5, "train", "F_red_front", "frontal full-body chest hold -> release -> follow-through"),
 
+    # --- Expanded download batch (see docs/web-pose-training.md §6) ---
+    ("44456", "dribble", 0.9, 3.4, "train", "L_44456_indoor", "new download: indoor full-body dribble drive"),
+    ("44456", "shoot", 4.4, 5.7, "train", "L_44456_indoor", "new download: indoor jump finish at the rim"),
+    ("2273", "dribble", 1.0, 10.0, "train", "M_2273_outdoor", "new download: outdoor full-body dribble"),
+    ("2289", "dribble", 0.8, 7.8, "train", "N_2289_park", "new download: park full-body dribble"),
+    ("44450", "shoot", 14.0, 15.4, "train", "E_mvp_blue", "new download: same actor jump shot A"),
+    ("44450", "shoot", 18.2, 19.0, "train", "E_mvp_blue", "new download: same actor jump shot B"),
+    ("44450", "shoot", 22.4, 23.4, "train", "E_mvp_blue", "new download: same actor jump shot C"),
+
     ("2282", "dribble", 0.2, 5.0, "val", "G_side_other", "VAL unseen person: side-view full-body dribble"),
     ("13846", "idle", 2.0, 10.0, "val", "H_blacktank", "VAL unseen person: standing holding ball at waist"),
     ("13717", "idle", 8.6, 10.2, "val", "I_maroonbrick", "VAL unseen person: holding ball at hip standing"),
