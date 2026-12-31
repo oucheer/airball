@@ -13,12 +13,13 @@ import numpy as np
 from app.config.settings import resolve_model_path
 from app.diagnostics.errors import ErrorCode, error_payload
 from app.features.extractor import FeatureExtractor
-from app.landmarks.mirror import apply_output_mirror
+from app.landmarks.mirror import apply_output_mirror, mirror_world_points
 from app.landmarks.schema import (
     build_hands_message,
     build_pose_message,
     hands_from_raw,
     pose_landmarks_from_raw,
+    pose_world_from_raw,
 )
 from app.landmarks.smoother import LandmarkSmoother
 from app.preview.renderer import PreviewRenderer
@@ -329,8 +330,12 @@ class VisionPipeline:
         if pose_result is not None and getattr(pose_result, "pose_landmarks", None):
             pose_raw = pose_result.pose_landmarks[0]
         person_detected = pose_raw is not None
+        pose_world_points: list[dict[str, Any]] = []
         if person_detected:
             pose_points = pose_landmarks_from_raw(pose_raw, mirror=False)
+            world_raw = getattr(pose_result, "pose_world_landmarks", None)
+            if world_raw:
+                pose_world_points = pose_world_from_raw(world_raw[0], mirror=False)
         else:
             pose_points = []
 
@@ -342,6 +347,7 @@ class VisionPipeline:
                     getattr(hand_result, "handedness", None) or [],
                     mirror=False,
                     swap_handedness=True,
+                    raw_hand_world_landmarks=getattr(hand_result, "hand_world_landmarks", None) or None,
                 )
             else:
                 hands_raw = []
@@ -353,16 +359,24 @@ class VisionPipeline:
         if person_detected:
             self._last_person_mono = t_s
             pose_s = self._smoother.smooth_pose(pose_points, t_s)
+            pose_world_s = self._smoother.smooth_pose_world(pose_world_points, t_s) if pose_world_points else []
             hands_s = [self._smoother.smooth_hand(h, t_s) for h in hands_raw]
         else:
             if self._last_person_mono is not None and (t_s - self._last_person_mono) * 1000.0 > self._smoother_reset_ms:
                 self._smoother.reset_all()
                 self._last_hands = []
             pose_s = []
+            pose_world_s = []
             hands_s = []
 
-        features = self._extractor.extract(pose_s, hands_s, t_s, pose_detected=person_detected)
+        features = self._extractor.extract(
+            pose_s, hands_s, t_s, pose_detected=person_detected,
+            pose_world=pose_world_s if pose_world_s else None,
+        )
         pose_out, hands_out, features_out = apply_output_mirror(pose_s, hands_s, features, self.camera.mirror_preview)
+        pose_world_out = (
+            mirror_world_points(pose_world_s) if (self.camera.mirror_preview and pose_world_s) else pose_world_s
+        )
 
         pose_conf = float(features.get("pose_confidence", 0.0))
         left_hand = next((h for h in hands_out if h.get("handedness") == "Left"), None)
@@ -400,6 +414,7 @@ class VisionPipeline:
                 "right_hand_confidence": round(float(right_hand.get("confidence", 0.0)), 4) if right_hand else 0.0,
             },
             "pose_landmarks": build_pose_message(pose_out) if person_detected else [],
+            "pose_world_landmarks": pose_world_out if person_detected else [],
             "hands": build_hands_message(hands_out),
             "features": features_out,
             "metrics": {

@@ -47,6 +47,31 @@ def elbow_angle(shoulder: dict[str, Any], elbow: dict[str, Any], wrist: dict[str
     return round(math.degrees(math.acos(cos_val)), 2)
 
 
+def elbow_angle_3d(shoulder: dict[str, Any], elbow: dict[str, Any], wrist: dict[str, Any]) -> float:
+    """三维肘关节角度（度，米制世界坐标）。完全伸直 = 180°；输入非法时返回 0。"""
+    ax = _finite(shoulder.get("x")) - _finite(elbow.get("x"))
+    ay = _finite(shoulder.get("y")) - _finite(elbow.get("y"))
+    az = _finite(shoulder.get("z")) - _finite(elbow.get("z"))
+    bx = _finite(wrist.get("x")) - _finite(elbow.get("x"))
+    by = _finite(wrist.get("y")) - _finite(elbow.get("y"))
+    bz = _finite(wrist.get("z")) - _finite(elbow.get("z"))
+    na = math.sqrt(ax * ax + ay * ay + az * az)
+    nb = math.sqrt(bx * bx + by * by + bz * bz)
+    if na < 1e-6 or nb < 1e-6:
+        return 0.0
+    cos_val = clamp((ax * bx + ay * by + az * bz) / (na * nb), -1.0, 1.0)
+    return round(math.degrees(math.acos(cos_val)), 2)
+
+
+def arm_extension_ratio(shoulder: dict[str, Any], elbow: dict[str, Any], wrist: dict[str, Any]) -> float:
+    """手臂伸展度 = 肩腕直线距离 / (上臂 + 前臂长度)，1.0 表示完全伸直。"""
+    upper = distance3d(shoulder, elbow)
+    fore = distance3d(elbow, wrist)
+    if upper + fore < 1e-6:
+        return 0.0
+    return round(clamp(distance3d(shoulder, wrist) / (upper + fore), 0.0, 1.0), 4)
+
+
 def speed_2d(prev: dict[str, Any] | None, curr: dict[str, Any], dt: float) -> tuple[float, float]:
     """图像平面速度（单位/秒）。x 向右为正，y 向下为正。"""
     if prev is None:

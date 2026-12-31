@@ -116,10 +116,10 @@ npm --prefix desktop-client run e2e:gym
 
 ### 当前范围
 
-Airball 2.0 目前是训练馆第一阶段可玩版本。07 号球员是内置的写实运动员模型（`desktop-client/web/assets/athlete/athlete.glb`，约 1.9 MB，由 Blender + MPFB2 / MakeHuman CC0 资产离线生成，身高 1.95 m，含皮肤、头发、球鞋与篮球服贴图），由 17 根骨骼的 IK 骨架驱动（骨盆—脊柱—胸—颈—头、双臂、双腿）：躯干随下蹲/起跳与肩髋关键点摆动，双腿以落地锁定的 IK 屈膝，双臂按关键点 IK 重定向、手掌朝向篮球并随出手压腕，头部注视篮球。模型加载前或离线时先用程序化人体替身占位，加载完成后自动替换并释放替身贴图；球员材质接入一张轻量场馆环境贴图提供眼球与鞋面的反射。单摄像头深度为虚拟估计，不代表真实距离或出手速度。
+Airball 2.0 目前是训练馆第一阶段可玩版本。07 号球员是内置的写实运动员模型（`desktop-client/web/assets/athlete/athlete.glb`，约 1.9 MB，由 Blender + MPFB2 / MakeHuman CC0 资产离线生成，身高 1.95 m，含皮肤、头发、球鞋与篮球服贴图），由 17 根骨骼的 IK 骨架驱动（骨盆—脊柱—胸—颈—头、双臂、双腿）：躯干随下蹲/起跳与肩髋关键点摆动，双腿以落地锁定的 IK 屈膝，双臂按关键点 IK 重定向、手掌朝向篮球并随出手压腕，头部注视篮球。模型加载前或离线时先用程序化人体替身占位，加载完成后自动替换并释放替身贴图；球员材质接入一张轻量场馆环境贴图提供眼球与鞋面的反射。单摄像头深度为虚拟估计，不代表真实距离或出手速度。投篮（下蹲—起跳—出手—落地）与运球片段来自 CMU 动捕库的真人篮球动作，离线重定向到 17 骨引擎骨架后在运行时与 IK 混合播放；视觉服务同时输出 MediaPipe 米制 3D 世界坐标 `pose_world_landmarks` 与肘角/手臂伸展度/手腕高度等 3D 特征（见[训练与 3D 联动文档](docs/web-pose-training.md)）。
 
 **稳定 60 FPS 是目标。** 新场馆已通过模拟训练和多尺寸浏览器检查，真人全流程、长时间帧率与端到端延迟仍需实测。[旧版验收报告](docs/ACCEPTANCE_REPORT.md)和[旧版限制说明](docs/KNOWN_LIMITATIONS.md)记录的是早期工作台，不能作为当前场馆的性能结论。
 
 ## 素材与许可
 
-场馆、篮球、程序化替身球员及其纹理由本地代码生成；07 号写实球员模型与贴图由构建脚本 [scripts/mpfb/build_athlete.py](scripts/mpfb/build_athlete.py) 离线生成，人体网格、皮肤、头发、眼睛、鞋子来自 MakeHuman 社区系统资产包（CC0），离线建模工具为 MPFB 2.0.18（GPLv3，不随仓库分发）。随仓库分发的第三方资源：[Three.js](desktop-client/web/vendor/THREE_LICENSE.txt)、[cannon-es](desktop-client/web/vendor/CANNON_ES_LICENSE.txt)、[Lucide 图标](desktop-client/web/vendor/lucide/LICENSE)、[MediaPipe 模型来源与校验](vision-service/models/MODELS.md)。
+场馆、篮球、程序化替身球员及其纹理由本地代码生成；07 号写实球员模型与贴图由构建脚本 [scripts/mpfb/build_athlete.py](scripts/mpfb/build_athlete.py) 离线生成，人体网格、皮肤、头发、眼睛、鞋子来自 MakeHuman 社区系统资产包（CC0），离线建模工具为 MPFB 2.0.18（GPLv3，不随仓库分发）。随仓库分发的第三方资源：[Three.js](desktop-client/web/vendor/THREE_LICENSE.txt)、[cannon-es](desktop-client/web/vendor/CANNON_ES_LICENSE.txt)、[Lucide 图标](desktop-client/web/vendor/lucide/LICENSE)、[MediaPipe 模型来源与校验](vision-service/models/MODELS.md)。投篮/运球动作片段重定向自 CMU Graphics Lab Motion Capture Database（Subject 6，经 `Shriinivas/cmubvh` 转换；数据免费用于研究与商业产品，不得转售，致谢 NSF EIA-0196217）。

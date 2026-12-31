@@ -29,8 +29,20 @@ def flip_point_x(point: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+def flip_world_x(point: dict[str, Any]) -> dict[str, Any]:
+    """世界坐标（米制、原点在人体中心）镜像：x → -x。"""
+    out = dict(point)
+    if "x" in out and out["x"] is not None:
+        out["x"] = round(-float(out["x"]), 5)
+    return out
+
+
 def mirror_pose_points(pose_points: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [flip_point_x(p) for p in pose_points]
+
+
+def mirror_world_points(points: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [flip_world_x(p) for p in points]
 
 
 def mirror_hands(hands: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -38,6 +50,8 @@ def mirror_hands(hands: list[dict[str, Any]]) -> list[dict[str, Any]]:
     for hand in hands:
         out = dict(hand)
         out["landmarks"] = [flip_point_x(p) for p in hand["landmarks"]]
+        if hand.get("world_landmarks"):
+            out["world_landmarks"] = [flip_world_x(p) for p in hand["world_landmarks"]]
         palm = dict(hand["palm_center"])
         palm["x"] = round(1.0 - float(palm.get("x", 0.0)), 5)
         out["palm_center"] = palm

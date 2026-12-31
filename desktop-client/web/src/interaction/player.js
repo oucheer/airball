@@ -3,6 +3,7 @@ import { BASE_Z, DIM, createRig } from './humanRig.js';
 import { buildHumanBody } from './humanBody.js';
 import { disposeHumanTextures } from './humanTextures.js';
 import { loadAthlete } from './athleteBody.js';
+import { ClipSampler } from './motionClip.js';
 
 const V = T.Vector3;
 const Q = T.Quaternion;
@@ -71,6 +72,20 @@ export class Player {
 
     this.time = 0;
     this.bend = this.follow = this.shift = this.roll = this.yaw = 0;
+
+    // Mocap clips (CMU subject 6, see motionClips.js): the jump shot plays as a
+    // one-shot timed around the release, the dribble loop drives only the
+    // pelvis/torso so the planted-foot IK keeps the feet from sliding.
+    this.clips = { shot: new ClipSampler('shot'), dribble: new ClipSampler('dribble') };
+    this.clipShot = { phase: 'idle', t: 0, weight: 0 };
+    this.clipDribble = { t: 0, weight: 0 };
+    this.clipPose = {
+      shot: { quats: {}, dy: 0 },
+      dribble: { quats: {}, dy: 0 },
+    };
+    this.clipBlend = { torso: 0, legs: 0, arms: 0, shot: 0, dribble: 0, useShot: false, useDribble: false };
+    this._prevBallY = null;
+    this._ballVy = 0;
     this.armState = [-1, 1].map(s => ({
       side: s,
       key: s < 0 ? 'L' : 'R',
@@ -93,6 +108,102 @@ export class Player {
     }
     this.fallbackParts = [];
     disposeHumanTextures();
+  }
+
+  /**
+   * Advance the mocap clip state machines from the ball state and sample the
+   * active clips. Returns the blend weights used later in update().
+   */
+  _advanceClips(dt, state, ball) {
+    const step = Math.max(0, Math.min(0.1, dt || 0));
+    const by = ball?.y ?? 1.0;
+    if (this._prevBallY === null || step === 0) {
+      this._ballVy *= 0.4;
+    } else {
+      const vy = clamp((by - this._prevBallY) / step, -4, 4);
+      this._ballVy += (vy - this._ballVy) * 0.35;
+    }
+    this._prevBallY = by;
+
+    const shot = this.clipShot;
+    const drib = this.clipDribble;
+    const shotClip = this.clips.shot;
+    const dribClip = this.clips.dribble;
+    const inFlight = state === 'IN_FLIGHT';
+    const attached = state === 'ATTACHED';
+    const dribbling = state === 'DRIBBLING';
+    const rising = this._ballVy > 0.22;
+    const smooth = 1 - Math.exp(-step * 16);
+
+    // Shot: idle -> windup (ball raised) -> flight (release) -> settle -> idle
+    if (shot.phase === 'idle') {
+      if (inFlight) {
+        shot.phase = 'flight';
+        shot.t = shotClip.release;
+      } else if (attached && rising && by > 1.16) {
+        shot.phase = 'windup';
+        shot.t = 0;
+      }
+    } else if (shot.phase === 'windup') {
+      if (inFlight) {
+        shot.phase = 'flight';
+        shot.t = shotClip.release;
+      } else if (!attached || by < 1.06 || this._ballVy < -0.3 || dribbling) {
+        shot.phase = 'idle';
+        shot.t = 0;
+      } else {
+        shot.t = Math.min(shot.t + step, shotClip.release - 0.05);
+      }
+    } else if (shot.phase === 'flight') {
+      shot.t = Math.min(shot.t + step, shotClip.duration);
+      if (shot.t >= shotClip.duration - 1e-4) shot.phase = 'settle';
+    } else if (shot.phase === 'settle') {
+      if (inFlight) {
+        shot.phase = 'flight';
+        shot.t = shotClip.release;
+      } else if (shot.weight <= 0.02) {
+        shot.phase = 'idle';
+        shot.t = 0;
+      }
+    }
+    const shotTarget = shot.phase === 'windup' || shot.phase === 'flight' ? 1 : 0;
+    shot.weight += (shotTarget - shot.weight) * smooth;
+    if (shot.phase === 'settle' && shot.weight < 0.02) shot.weight = 0;
+
+    // Dribble: looped pelvis/torso motion only while the ball is bouncing.
+    const dribTarget = dribbling && shot.phase === 'idle' ? 1 : 0;
+    drib.weight += (dribTarget - drib.weight) * smooth;
+    if (drib.weight < 0.005) {
+      drib.weight = 0;
+      drib.t = 0;
+    } else {
+      drib.t = (drib.t + step) % dribClip.duration;
+      dribClip.sampleAt(drib.t, this.clipPose.dribble);
+    }
+    if (shot.weight > 0.003) {
+      shotClip.sampleAt(Math.min(shot.t, shotClip.duration), this.clipPose.shot);
+    }
+
+    const b = this.clipBlend;
+    b.shot = shot.weight;
+    b.dribble = drib.weight;
+    b.torso = Math.min(1, shot.weight + drib.weight);
+    b.legs = shot.weight;
+    const fullArms = shot.phase === 'flight' || shot.phase === 'settle';
+    b.arms = shot.weight * (fullArms ? 1 : 0.28);
+    b.useShot = shot.weight > 0.003;
+    b.useDribble = drib.weight > 0.003;
+    return b;
+  }
+
+  _blendTorsoClip(bones, hips, pose, dy, w) {
+    if (w <= 0.001) return;
+    hips.quaternion.slerp(pose.quats.hips, w);
+    bones.spine.quaternion.slerp(pose.quats.spine, w);
+    bones.chest.quaternion.slerp(pose.quats.chest, w);
+    hips.position.x *= 1 - w;
+    hips.position.z += (BASE_Z - hips.position.z) * w;
+    hips.position.y += (DIM.hipsY + dy - hips.position.y) * w;
   }
 
   resetPose() {
@@ -122,6 +233,7 @@ export class Player {
     const width = shoulders ? Math.max(0.1, Math.abs(pose[12].x - pose[11].x)) : 1;
     this._poseWidth = width;
     const k = 1 - Math.exp(-dt * 15);
+    const clip = this._advanceClips(dt, state, ball);
     const follow = state === 'IN_FLIGHT';
     const bounce = state === 'DRIBBLING';
     const hold = state === 'ATTACHED';
@@ -153,6 +265,14 @@ export class Player {
     hips.quaternion.setFromEuler(t.e.set(pitch * 0.28, this.yaw * 0.35, this.roll * 0.30, 'YXZ'));
     bones.spine.quaternion.setFromEuler(t.e.set(pitch * 0.34, this.yaw * 0.32, this.roll * 0.33, 'YXZ'));
     bones.chest.quaternion.setFromEuler(t.e.set(pitch * 0.38, this.yaw * 0.33, this.roll * 0.37, 'YXZ'));
+    if (clip.torso > 0) {
+      const sum = clip.shot + clip.dribble;
+      if (sum > 1e-4) {
+        const total = Math.min(1, sum);
+        if (clip.useShot) this._blendTorsoClip(bones, hips, this.clipPose.shot, this.clipPose.shot.dy, total * clip.shot / sum);
+        if (clip.useDribble) this._blendTorsoClip(bones, hips, this.clipPose.dribble, this.clipPose.dribble.dy, total * clip.dribble / sum);
+      }
+    }
     this.root.updateMatrixWorld(true);
 
     const hipsQ = hips.quaternion;
@@ -181,6 +301,13 @@ export class Player {
       const footDir = t.c.set(s * 0.20, -0.50 * this.follow, 1).normalize();
       t.qC.setFromUnitVectors(dirs.foot[key], footDir);
       foot.quaternion.copy(t.qG.copy(t.qF).invert()).multiply(t.qC);
+      if (clip.legs > 0.001) {
+        const wl = Math.min(1, clip.legs);
+        const shotQ = this.clipPose.shot.quats;
+        thigh.quaternion.slerp(shotQ[`thigh${key}`], wl);
+        shin.quaternion.slerp(shotQ[`shin${key}`], wl);
+        foot.quaternion.slerp(shotQ[`foot${key}`], wl);
+      }
 
       // Keep the contact shadow under the actual foot.
       const shadow = this.shadows.feet[s < 0 ? 0 : 1];
@@ -250,6 +377,13 @@ export class Player {
         }
       }
       hand.quaternion.copy(t.qG).multiply(t.qD);
+      if (clip.arms > 0.001) {
+        const wa = Math.min(1, clip.arms);
+        const shotQ = this.clipPose.shot.quats;
+        upper.quaternion.slerp(shotQ[`upperArm${key}`], wa);
+        fore.quaternion.slerp(shotQ[`forearm${key}`], wa);
+        hand.quaternion.slerp(shotQ[`hand${key}`], wa);
+      }
     }
 
     // ---- Neck & head: look toward the ball, clamp within cervical range ----
@@ -261,6 +395,18 @@ export class Player {
     bones.head.quaternion.setFromEuler(t.e.set(pitchH * 0.46, yawH * 0.50, 0, 'YXZ'));
 
     rigRoot.updateMatrixWorld(true);
+    if (clip.legs > 0.001) {
+      // Planted-foot shadows follow the mocap feet while the jump shot plays.
+      const wl = Math.min(1, clip.legs);
+      for (const { side: s, key } of this.armState) {
+        bones[`foot${key}`].getWorldPosition(t.a);
+        const shadow = this.shadows.feet[s < 0 ? 0 : 1];
+        shadow.position.x += (t.a.x - shadow.position.x) * wl;
+        shadow.position.z += (t.a.z + 0.04 - shadow.position.z) * wl;
+        const air = clamp((t.a.y - DIM.ankleY) / 0.3, 0, 1);
+        shadow.scale.x = 0.62 * (1 - 0.3 * Math.max(this.follow, air * wl));
+      }
+    }
     this.athlete?.sync();
     bones.chest.getWorldPosition(this.torso.position);
     this.shadows.shade.position.set(this.shift * 0.6, 0.004, BASE_Z + 0.02);

@@ -195,4 +195,68 @@ python -u data/web_pose_tools/train_dashboard_server.py
 
 ![写实球员：头部特写](../images/pose-human-3d/mpfb_head.png)
 
+## 10. 本轮新增：CMU 动捕篮球动作重定向 + 3D 世界坐标关键点（`release/pose-humanlike`）
+
+第 7–9 节解决了“像不像人”，本节解决“动作像不像打篮球的人”：把开源**真人动捕**的运球与起跳投篮重定向到 17 骨引擎骨架，并把视觉服务已有的 MediaPipe `pose_world_landmarks`（米制 3D）与手部 `hand_world_landmarks` 接入消息与特征。
+
+### 10.1 开源资源调研与取舍
+
+| 候选 | 许可 | 结论 |
+| --- | --- | --- |
+| **CMU Graphics Lab Motion Capture Database**（Subject 6 “Dribble, shoot basketball”，15 段 BVH） | 研究/商业产品免费，**不得转售数据本身**，需致谢 NSF EIA-0196217 | **采用**：全 3D 光学动捕、质量最高、体积小（单段 <1 MB），可直接离线转成动作片段入库 |
+| Anderson Rohr Free Mocap Pack 09 Basketball（23 段 60 fps FBX） | 免费可商用 | 备选：需下载 Gumroad 包，且为 Rokoko/iClone 骨架，适配成本高于 CMU |
+| SpaceJam（32,560 段 16 帧 mp4 + 2D 关节 npy，含 Dribble/Shoot） | MIT | 适合训练 2D 动作分类器，但无 3D；Google Drive 下载不稳定，本轮不做 |
+| Basketball-51（10,311 段 6 s QVGA，8 类得分标签） | Apache-2.0 | 约 6.5 GB 视频分类数据集，对当前关键点管线收益低，未引入 |
+| NBA2K（合成 3D 姿态/网格）、AMASS+BABEL、Motion-X、Wusi | 非商用 / 需申请 / CC-BY-NC-SA | 许可不适合随仓库分发，不采用 |
+| 姿态/手部模型：RTMPose/RTMW/DWPose（Apache-2.0）、MotionBERT、WiLoR/HaMeR、GVHMR | 部分权重非商用 | 现有视觉服务已用 MediaPipe Pose + Hand Landmarker（Apache-2.0，Windows CPU 实时），**不新增模型**，改为把已输出但此前丢弃的 `pose_world_landmarks` 用起来 |
+
+### 10.2 动捕数据与重定向管线
+
+仓库只保留生成片段所需的两段 BVH（`data/mocap/cmu/06_06.bvh` 运球、`06_15.bvh` 运球急停跳投），其余片段可用 `bash scripts/motion/fetch_cmu.sh` 重新下载（脚本从 `Shriinivas/cmubvh` 镜像取 Subject 6 的 02/06/14/15）。
+
+- `scripts/motion/bvh.py`：纯 Python + numpy 的 BVH 解析与正向运动学（每关节只读 channels，支持 End Site、任意通道顺序 Z/Y/X），输出世界坐标与 3×3 旋转矩阵。
+- `scripts/motion/cmu_to_clips.py`：把 BVH 重定向为 17 骨局部四元数 + 髋部垂直位移，输出 `desktop-client/web/src/interaction/motionClips.js`：
+
+| 步骤 | 做法 |
+| --- | --- |
+| 米制缩放 | 用 CMU 腿链（大腿+小腿+脚）长度与引擎 `athleteShape.js` 的同名肢段比例求 `scale`（约 0.0645 m/unit） |
+| 躯干/头 | 以第 0 帧 T-pose 为参考，取世界旋转增量 `R(t)·R(0)ᵀ` |
+| 四肢 | 引擎静止方向 `DIRS[seg][side]` 对齐到 CMU 骨段方向（`q_from_to`），再转为相对父骨的世界增量 |
+| 左右对应 | 引擎 `L` 位于 −X，对应 CMU `Right*`（CMU 的 +X 为 Left*） |
+| 根运动 | 只保留髋部**垂直**位移（x/z 原地化），低于地面时整体抬高；`06_06` 取 f105–197（按自相关周期 96 帧≈0.8 s 的循环段），`06_15` 取 f268–420（下蹲 f268 → 离地 f325 → 出手 f350 → 落地 f385），`release = 0.683 s` |
+| 朝向 | 片段按根关节朝向偏航对齐到引擎 +Z（运球 06_06、投篮取出手帧 f346–354 平均朝向），记录 `yawFixDeg` |
+| 后处理 | 30 fps 采样（每 4 帧取 1），±4 帧边缘 3 点加权平滑、四元数半球对齐（防插值翻转）、垂直位移 `[0.25, 0.5, 0.25]` 平滑 |
+
+重新生成：`.venv/Scripts/python.exe scripts/motion/cmu_to_clips.py`（约 8 秒，确定性输出）。生成的 `motionClips.js`（约 40 KB）含 17 根骨骼逐帧四元数与 `hipsDy`，`dribble` 24 帧 / 0.80 s 循环，`shot` 39 帧 / 1.30 s。
+
+### 10.3 运行时接入（`motionClip.js` + `player.js`）
+
+- `desktop-client/web/src/interaction/motionClip.js`：`ClipSampler` 对相邻帧四元数做 slerp、循环片段首尾无缝回绕，输出 `{quats, dy}`。
+- `player.js` 每帧按球的状态推进两个状态机，再按权重混合到既有程序化 IK 姿态上（`slerp`，不替换 IK，保证持球/出手手位仍跟随真实篮球）：
+  - **投篮**：`windup`（球被举起、`ATTACHED` 且球向上运动）从 0 播放到 `release−0.05 s`；进入 `IN_FLIGHT` 时直接跳到 `release` 帧并继续播放到结束（`settle`）；下蹲—起跳—出手—落地期间髋部 `dy` 抬升约 +0.14 m（离地时脚底 IK 允许离地）。`windup/flight` 阶段四肢混合权重 1，`windup` 阶段仅 0.28 手臂权重以免抢走持球手位。
+  - **运球**：`DRIBBLING` 期间循环播放 0.8 s 片段，**只驱动骨盆/脊柱/胸与髋部高度**，双脚仍由落地锁定 IK 固定，避免脚步滑移；同时躯干与持球手按球周期自然起伏。
+  - 起跳/落地时脚部阴影跟随动捕脚位并随离地高度收缩。
+
+### 10.4 视觉服务 3D 世界坐标（`pose_world_landmarks`）
+
+MediaPipe Pose Landmarker 的 `detect_for_video` 同时返回归一化 2D 点和**米制 3D 世界坐标**（原点在左右髋中点，y 向下为正，z 为深度），此前只用了 2D。本轮：
+
+| 文件 | 改动 |
+| --- | --- |
+| `vision-service/app/landmarks/schema.py` | 新增 `pose_world_from_raw(raw_world, mirror)`（固定 33 点、保留米制与 visibility）；`hands_from_raw(..., raw_hand_world_landmarks=...)` 为每只手附带 `world_landmarks`（21 点米制）；`build_hands_message` 透传该字段 |
+| `vision-service/app/landmarks/mirror.py` | 新增 `flip_world_x`（世界系镜像 `x → -x`，区别于 2D 的 `1 − x`）、`mirror_world_points`；`mirror_hands` 同步镜像手部世界坐标 |
+| `vision-service/app/landmarks/smoother.py` | 新增 `smooth_pose_world`，世界坐标使用独立 One Euro 滤波状态（`beta×0.5` 适配米制量纲），`reset_pose/reset_all` 一并清除 |
+| `vision-service/app/features/kinematics.py` | 新增 `elbow_angle_3d`、`arm_extension_ratio`（肩腕直线距离 / 上臂+前臂） |
+| `vision-service/app/features/extractor.py` | `extract(..., pose_world=None)`：为左右手输出 `elbow_angle_3d_deg`、`arm_extension`、`wrist_height_m`（手腕相对髋中点高度）、`wrist_world [x,y,z]`；顶层特征同样带这四项与 `world_available` 标志；无 3D 时为 0/`None`，向后兼容 |
+| `vision-service/app/pipeline/worker.py` | 读取 `pose_result.pose_world_landmarks[0]`，平滑、镜像后随消息输出 `pose_world_landmarks`（`schema_version` 仍为 `2.0`，纯新增字段）；手部推理传 `hand_world_landmarks` |
+
+这样客户端不只看“画面里手在哪里”，而是拿到“手离髋多高（米）、肘弯多少度、手臂伸没伸直”，可直接用于投篮/运球阈值的二次判定与 3D 重定向。
+
+### 10.5 验证、许可与致谢
+
+- 动作片段：`motion-stick` 预览图 `docs/images/pose-human-3d/mocap_retarget_stick.png`（左：投篮侧视/正视；下：运球）确认下蹲—腾空—举球过顶（出手点手高约 1.96 m、髋高 1.21 m、脚离地 0.25 m）与落地；实机截图 `docs/images/pose-human-3d/mocap_jumpshot_flight.png` 为模拟投篮 `IN_FLIGHT` 时页面实际渲染（使用真实 GLB 蒙皮）。
+- 单元测试：`npm --prefix desktop-client test` **83/83 通过**（新增 `tests/motionClips.test.js`：帧数/时长、单位四元数、首尾闭合、`hipsDy` 幅度与释放帧手部高度、`ClipSampler` 插值与循环回绕）；`vision-service` 侧新增世界坐标解析/镜像/平滑/3D 特征用例。
+- **CMU 许可与致谢**（必须随数据保留）：*“The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.”* CMU 动捕数据可用于研究与非商业/商业产品，但**不得转售数据本身**；`data/mocap/cmu/*.bvh` 为原始动捕数据，如需再分发请保留本致谢。
+- 局限：`shot` 片段从 6 号受试者的跳投重定向到 1.95 m 的引擎骨架，比例缩放后肘/肩极限姿态与手型（手指）未重定向；运球片段只驱动躯干与下肢，球与手的具体接触仍由 IK 与物理球决定；世界坐标 3D 深度在没有第二视角时存在尺度估计误差。
+
 采集数据仅含人体/手部关键点坐标与推理指标，不含摄像头图像或音频。

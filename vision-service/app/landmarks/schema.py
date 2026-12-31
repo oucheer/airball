@@ -166,21 +166,61 @@ def pose_landmarks_from_raw(raw_pose: Iterable[Any], mirror: bool = False) -> li
     return result
 
 
+def pose_world_from_raw(raw_world: Iterable[Any], mirror: bool = False) -> list[dict[str, Any]]:
+    """将 MediaPipe pose_world_landmarks 转为米制 3D 点（固定 33 点）。
+
+    坐标：原点在左右髋中点，y 轴向下为正，z 轴指向镜头深度方向（MediaPipe 约定），
+    单位为米。mirror=True 时按世界系镜像翻转 x → -x（不是 1 - x）。
+    """
+    raw = list(raw_world)
+    result: list[dict[str, Any]] = []
+    for idx in range(len(POSE_LANDMARK_NAMES)):
+        if idx < len(raw):
+            lm = raw[idx]
+            x = _finite(getattr(lm, "x", 0.0))
+            y = _finite(getattr(lm, "y", 0.0))
+            z = _finite(getattr(lm, "z", 0.0))
+            visibility = _finite(getattr(lm, "visibility", 1.0), 1.0)
+            presence = getattr(lm, "presence", None)
+            if presence is not None:
+                visibility = min(visibility, _finite(presence)) if visibility > 0 else _finite(presence)
+        else:
+            x = y = z = 0.0
+            visibility = 0.0
+        if mirror:
+            x = -x
+        result.append(
+            {
+                "id": idx,
+                "name": POSE_LANDMARK_NAMES[idx],
+                "x": round(x, 5),
+                "y": round(y, 5),
+                "z": round(z, 5),
+                "visibility": round(max(0.0, min(1.0, visibility)), 4),
+            }
+        )
+    return result
+
+
 def hands_from_raw(
     raw_hand_landmarks: Iterable[Iterable[Any]],
     raw_handedness: Iterable[Iterable[Any]],
     mirror: bool = False,
     swap_handedness: bool = True,
+    raw_hand_world_landmarks: Iterable[Iterable[Any]] | None = None,
 ) -> list[dict[str, Any]]:
     """转换手部结果。
 
     swap_handedness=True 表示输入给模型的帧未镜像，而 MediaPipe 手部模型假设输入为自拍镜像，
     因此需要交换左右手标签，得到用户真实左右手语义（见 landmarks/mirror.py）。
+    raw_hand_world_landmarks 为可选的 hand_world_landmarks 列表（与 raw_hand_landmarks 同序），
+    会作为 hand["world_landmarks"] 输出（米制，原点在手掌几何中心附近）。
     """
     from app.landmarks.mirror import swap_handedness_label
 
     raw_hands = list(raw_hand_landmarks or [])
     raw_labels = list(raw_handedness or [])
+    raw_worlds = list(raw_hand_world_landmarks or [])
     hands: list[dict[str, Any]] = []
     for i, raw_points in enumerate(raw_hands):
         label = "Right"
@@ -215,14 +255,36 @@ def hands_from_raw(
                 }
             )
         palm = palm_center_from_points(landmarks)
-        hands.append(
-            {
-                "handedness": label,
-                "confidence": round(max(0.0, min(1.0, confidence)), 4),
-                "landmarks": landmarks,
-                "palm_center": {k: round(v, 5) for k, v in palm.items()},
-            }
-        )
+        hand_dict: dict[str, Any] = {
+            "handedness": label,
+            "confidence": round(max(0.0, min(1.0, confidence)), 4),
+            "landmarks": landmarks,
+            "palm_center": {k: round(v, 5) for k, v in palm.items()},
+        }
+        if i < len(raw_worlds) and raw_worlds[i]:
+            wpts = list(raw_worlds[i])
+            world: list[dict[str, Any]] = []
+            for widx in range(len(HAND_LANDMARK_NAMES)):
+                if widx < len(wpts):
+                    lm = wpts[widx]
+                    wx = _finite(getattr(lm, "x", 0.0))
+                    wy = _finite(getattr(lm, "y", 0.0))
+                    wz = _finite(getattr(lm, "z", 0.0))
+                else:
+                    wx = wy = wz = 0.0
+                if mirror:
+                    wx = -wx
+                world.append(
+                    {
+                        "id": widx,
+                        "name": HAND_LANDMARK_NAMES[widx],
+                        "x": round(wx, 5),
+                        "y": round(wy, 5),
+                        "z": round(wz, 5),
+                    }
+                )
+            hand_dict["world_landmarks"] = world
+        hands.append(hand_dict)
     # 同名手只保留置信度更高的一个
     best: dict[str, dict[str, Any]] = {}
     for hand in hands:
@@ -249,12 +311,15 @@ def build_pose_message(pose_points: list[dict[str, Any]]) -> list[dict[str, Any]
 
 
 def build_hands_message(hands: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    return [
-        {
+    out: list[dict[str, Any]] = []
+    for h in hands:
+        item: dict[str, Any] = {
             "handedness": h["handedness"],
             "confidence": h["confidence"],
             "landmarks": h["landmarks"],
             "palm_center": h["palm_center"],
         }
-        for h in hands
-    ]
+        if "world_landmarks" in h:
+            item["world_landmarks"] = h["world_landmarks"]
+        out.append(item)
+    return out

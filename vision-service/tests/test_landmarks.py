@@ -123,3 +123,56 @@ def test_palm_center_average_of_wrist_and_mcps():
     palm = palm_center_from_points(pts)
     assert abs(palm["x"] - 0.54) < 1e-6
     assert abs(palm["y"] - 0.54) < 1e-6
+
+
+def test_pose_world_from_raw_keeps_meters_and_mirrors_about_origin():
+    from app.landmarks.schema import pose_world_from_raw
+
+    raw = [SimpleNamespace(x=0.05 * i, y=-0.02 * i, z=0.01 * i, visibility=0.9, presence=0.8) for i in range(33)]
+    pts = pose_world_from_raw(raw)
+    assert len(pts) == 33
+    assert pts[11]["x"] == 0.55
+    assert pts[11]["y"] == -0.22
+    assert pts[11]["z"] == 0.11
+    assert pts[11]["visibility"] == 0.8
+    mirrored = pose_world_from_raw(raw, mirror=True)
+    assert mirrored[11]["x"] == -0.55
+    assert mirrored[11]["y"] == pts[11]["y"]
+
+
+def test_pose_world_from_raw_pads_missing_points():
+    from app.landmarks.schema import pose_world_from_raw
+
+    pts = pose_world_from_raw([SimpleNamespace(x=0.1, y=0.2, z=0.3, visibility=0.7) for _ in range(5)])
+    assert len(pts) == 33
+    assert pts[4]["visibility"] == 0.7
+    assert pts[5]["x"] == 0.0 and pts[32]["visibility"] == 0.0
+
+
+def test_hands_include_world_landmarks_and_mirror_flips_world_x():
+    from app.landmarks.mirror import mirror_hands
+
+    raw_world = [SimpleNamespace(x=0.01 * i, y=-0.01, z=0.02, visibility=0.9) for i in range(21)]
+    hands = hands_from_raw(
+        [_raw_hand()],
+        [[SimpleNamespace(category_name="Right", score=0.9)]],
+        swap_handedness=False,
+        raw_hand_world_landmarks=[raw_world],
+    )
+    hand = hands[0]
+    assert len(hand["world_landmarks"]) == 21
+    assert hand["world_landmarks"][10]["x"] == 0.1
+    mirrored = mirror_hands(hands)[0]
+    # 2D x = 1 - x；3D 世界 x = -x
+    assert abs(mirrored["landmarks"][0]["x"] - (1.0 - hand["landmarks"][0]["x"])) < 1e-6
+    assert mirrored["world_landmarks"][10]["x"] == -0.1
+    assert mirrored["world_landmarks"][10]["y"] == hand["world_landmarks"][10]["y"]
+
+
+def test_mirror_world_points_negates_x_only():
+    from app.landmarks.mirror import mirror_world_points
+
+    pts = [{"id": 0, "x": 0.4, "y": -0.3, "z": 0.2}, {"id": 1, "x": -0.1, "y": 0.5, "z": -0.6}]
+    out = mirror_world_points(pts)
+    assert out[0] == {"id": 0, "x": -0.4, "y": -0.3, "z": 0.2}
+    assert out[1] == {"id": 1, "x": 0.1, "y": 0.5, "z": -0.6}

@@ -73,3 +73,17 @@ def test_smoother_reset_all():
     s.reset_all()
     out = s.smooth_pose(_points([(0.1, 0.1)]), 0.5)
     assert out[0]["x"] == 0.1
+
+
+def test_smoother_smooth_pose_world_reduces_jitter_and_resets():
+    s = LandmarkSmoother()
+    pts = [{"id": 15, "name": "left_wrist", "x": 0.0 + (0.02 if i % 2 else -0.02), "y": -0.3, "z": 0.1, "visibility": 0.9} for i in range(1)]
+    out = []
+    for i in range(40):
+        p = dict(pts[0], x=0.02 if i % 2 else -0.02)
+        out.append(s.smooth_pose_world([p], i / 30.0)[0]["x"])
+    tail = out[20:]
+    assert statistics.pstdev(tail) < 0.02 * 0.6
+    s.reset_pose()
+    fresh = s.smooth_pose_world([dict(pts[0], x=0.5)], 5.0)[0]
+    assert fresh["x"] == 0.5

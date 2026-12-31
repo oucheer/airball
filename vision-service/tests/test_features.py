@@ -108,3 +108,44 @@ def test_all_values_are_finite():
             assert math.isfinite(obj)
 
     walk(f)
+
+
+def _world_pose():
+    pts = [{"id": i, "name": f"p{i}", "x": 0.0, "y": 0.0, "z": 0.0, "visibility": 0.95} for i in range(33)]
+    # 左臂（索引 11/13/15）竖直向下伸直；右臂（12/14/16）屈肘约 90° 并抬到肩高
+    pts[11].update(x=0.2, y=-0.35)
+    pts[13].update(x=0.2, y=-0.10)
+    pts[15].update(x=0.2, y=0.15)
+    pts[12].update(x=-0.2, y=-0.35)
+    pts[14].update(x=-0.2, y=-0.10)
+    pts[16].update(x=-0.45, y=-0.10, z=0.12)
+    pts[23].update(x=0.1, y=0.0)
+    pts[24].update(x=-0.1, y=0.0)
+    return pts
+
+
+def test_extractor_3d_features_for_raised_and_straight_arms():
+    ext = FeatureExtractor()
+    pose = make_pose()
+    hand = make_hand(handedness="Left")
+    f = ext.extract(pose, [hand], 0.0, pose_world=_world_pose(), dominant_hand="Left")
+    assert f["world_available"] is True
+    left = f["hands"]["Left"]
+    assert abs(left["elbow_angle_3d_deg"] - 180.0) < 0.5
+    assert abs(left["arm_extension"] - 1.0) < 0.01
+    assert abs(left["wrist_height_m"] - (-0.15)) < 1e-6  # y 向下：手腕低于髋平面 0.15m
+    right = f["hands"]["Right"]
+    assert 80.0 < right["elbow_angle_3d_deg"] < 100.0
+    assert right["arm_extension"] < 0.85
+    assert abs(right["wrist_height_m"] - 0.10) < 1e-6  # 手腕高于髋平面 0.10m
+    assert f["elbow_angle_3d_deg"] == left["elbow_angle_3d_deg"]
+    assert f["wrist_world"] == left["wrist_world"]
+    assert f["arm_extension"] == left["arm_extension"]
+
+
+def test_extractor_without_world_marks_unavailable():
+    ext = FeatureExtractor()
+    f = ext.extract(make_pose(), [make_hand(handedness="Right")], 0.0)
+    assert f["world_available"] is False
+    assert f["wrist_world"] is None
+    assert f["elbow_angle_3d_deg"] == 0.0

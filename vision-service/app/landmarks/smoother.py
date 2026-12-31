@@ -77,6 +77,7 @@ class LandmarkSmoother:
         self.beta = float(beta)
         self.d_cutoff = float(d_cutoff)
         self._pose: dict[tuple[int, str], OneEuroFilter] = {}
+        self._pose_world: dict[tuple[int, str], OneEuroFilter] = {}
         self._hands: dict[tuple[str, int, str], OneEuroFilter] = {}
         self._palm: dict[tuple[str, str], OneEuroFilter] = {}
         self._hand_last_t: dict[str, float] = {}
@@ -94,6 +95,23 @@ class LandmarkSmoother:
                 f = self._pose.get(key)
                 if f is None:
                     f = self._pose[key] = self._new()
+                item[axis] = round(f.filter(float(p[axis]), t), 5)
+            out.append(item)
+        return out
+
+    def smooth_pose_world(self, points: list[dict[str, Any]], t: float) -> list[dict[str, Any]]:
+        """平滑米制 3D 世界坐标（与归一化 2D 坐标使用独立滤波状态）。"""
+        out: list[dict[str, Any]] = []
+        for p in points:
+            idx = int(p["id"])
+            item = dict(p)
+            for axis in ("x", "y", "z"):
+                key = (idx, axis)
+                f = self._pose_world.get(key)
+                if f is None:
+                    f = self._pose_world[key] = OneEuroFilter(
+                        self.min_cutoff, self.beta * 0.5, self.d_cutoff
+                    )
                 item[axis] = round(f.filter(float(p[axis]), t), 5)
             out.append(item)
         return out
@@ -137,9 +155,11 @@ class LandmarkSmoother:
 
     def reset_pose(self) -> None:
         self._pose.clear()
+        self._pose_world.clear()
 
     def reset_all(self) -> None:
         self._pose.clear()
+        self._pose_world.clear()
         self._hands.clear()
         self._palm.clear()
         self._hand_last_t.clear()

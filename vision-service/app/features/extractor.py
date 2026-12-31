@@ -5,12 +5,28 @@ from typing import Any
 
 from app.features.kinematics import (
     arm_elbow_angle,
+    arm_extension_ratio,
     clamp,
+    elbow_angle_3d,
     hand_open_score,
     resolve_arm_side,
     speed_2d,
 )
-from app.landmarks.schema import POSE_LEFT_WRIST, POSE_RIGHT_WRIST
+from app.landmarks.schema import (
+    POSE_LEFT_ELBOW,
+    POSE_LEFT_HIP,
+    POSE_LEFT_SHOULDER,
+    POSE_LEFT_WRIST,
+    POSE_RIGHT_ELBOW,
+    POSE_RIGHT_HIP,
+    POSE_RIGHT_SHOULDER,
+    POSE_RIGHT_WRIST,
+)
+
+_WORLD_ARM_INDICES = {
+    "Left": (POSE_LEFT_SHOULDER, POSE_LEFT_ELBOW, POSE_LEFT_WRIST),
+    "Right": (POSE_RIGHT_SHOULDER, POSE_RIGHT_ELBOW, POSE_RIGHT_WRIST),
+}
 
 KEY_VISIBILITY_INDICES = (11, 12, 13, 14, 15, 16, 23, 24)
 
@@ -64,6 +80,7 @@ class FeatureExtractor:
         timestamp_s: float,
         pose_detected: bool = True,
         dominant_hand: str | None = None,
+        pose_world: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         dominant = dominant_hand or self.dominant_hand
         if dominant not in ("Left", "Right"):
@@ -86,6 +103,26 @@ class FeatureExtractor:
 
         hands_features: dict[str, dict[str, Any]] = {}
         hand_by_label = {h["handedness"]: h for h in hands if h.get("handedness") in ("Left", "Right")}
+
+        # 米制 3D 世界坐标：肘角、手臂伸展度、手腕相对髋中点高度（y 轴向下为正）
+        world_ok = bool(pose_world) and len(pose_world) >= 33
+        world_feats: dict[str, dict[str, Any]] = {}
+        if world_ok:
+            hip_mid_y = (
+                _finite(pose_world[POSE_LEFT_HIP].get("y")) + _finite(pose_world[POSE_RIGHT_HIP].get("y"))
+            ) * 0.5
+            for label, (si, ei, wi) in _WORLD_ARM_INDICES.items():
+                sh, el, wr = pose_world[si], pose_world[ei], pose_world[wi]
+                world_feats[label] = {
+                    "elbow_angle_3d_deg": elbow_angle_3d(sh, el, wr),
+                    "arm_extension": arm_extension_ratio(sh, el, wr),
+                    "wrist_height_m": round(hip_mid_y - _finite(wr.get("y")), 4),
+                    "wrist_world": [
+                        round(_finite(wr.get("x")), 4),
+                        round(_finite(wr.get("y")), 4),
+                        round(_finite(wr.get("z")), 4),
+                    ],
+                }
 
         for label in ("Left", "Right"):
             hand = hand_by_label.get(label)
@@ -113,6 +150,8 @@ class FeatureExtractor:
                     "elbow_angle_deg": elbow,
                     "hand_open_score": hand_open_score(hand["landmarks"]),
                 }
+                if label in world_feats:
+                    hands_features[label].update(world_feats[label])
                 continue
 
             # Pose 手腕回退（降低置信度，供客户端决定是否允许触发动作）
@@ -140,6 +179,8 @@ class FeatureExtractor:
                         "elbow_angle_deg": elbow,
                         "hand_open_score": 0.0,
                     }
+                    if label in world_feats:
+                        hands_features[label].update(world_feats[label])
 
         dom = hands_features.get(dominant)
         if dom is not None:
@@ -154,6 +195,11 @@ class FeatureExtractor:
                 "pose_confidence": pose_confidence,
                 "anchor_2d": dict(dom["anchor"]),
                 "wrist_2d": dict(dom["wrist"]),
+                "world_available": bool(world_ok and dom.get("wrist_world") is not None),
+                "elbow_angle_3d_deg": dom.get("elbow_angle_3d_deg", 0.0),
+                "arm_extension": dom.get("arm_extension", 0.0),
+                "wrist_height_m": dom.get("wrist_height_m", 0.0),
+                "wrist_world": dom.get("wrist_world"),
             }
         else:
             features = {
@@ -167,6 +213,11 @@ class FeatureExtractor:
                 "pose_confidence": pose_confidence,
                 "anchor_2d": None,
                 "wrist_2d": None,
+                "world_available": world_ok,
+                "elbow_angle_3d_deg": 0.0,
+                "arm_extension": 0.0,
+                "wrist_height_m": 0.0,
+                "wrist_world": None,
             }
         features["hands"] = hands_features
         return features
