@@ -258,10 +258,36 @@ MediaPipe Pose Landmarker 的 `detect_for_video` 同时返回归一化 2D 点和
 
 这样客户端不只看“画面里手在哪里”，而是拿到“手离髋多高（米）、肘弯多少度、手臂伸没伸直”，可用于诊断、评分与 3D 重定向。
 
-### 10.5 验证、许可与致谢
+### 10.5 3D 出手质量评分与反馈（`shotForm.js`）
+
+`desktop-client/web/src/training/shotForm.js` 把出手瞬间的 3D 指标折算成 0–100 的动作分（只用于反馈，**不参与命中判定，也不改变 2D 触发阈值**）：
+
+| 维度 | 权重 | 0 分 | 满分 | 依据 |
+| --- | --- | --- | --- | --- |
+| 出手高度 `wrist_height_m` | 40% | 0.25 m（手腕仅略高于髋） | 0.75 m（约额上/头顶出手） | 手腕高出髋中点的米数 |
+| 3D 肘角 `elbow_angle_3d_deg` | 30% | 80° | 140° | 出手瞬间肩-肘-腕夹角，接近伸直 |
+| 手臂伸展 `arm_extension` | 30% | 0.55 | 0.90 | 肩腕直线距离 /（上臂 + 前臂） |
+
+- 各维度在区间内线性归一后加权求和；≥80 优秀、≥65 良好、≥45 一般、其余需改进。
+- 低于提示线时给出中文建议：手高 <0.45 m →“出手点偏低”；肘角 <120° →“出手时肘部未伸直”；伸展 <0.8 →“手臂伸展不足”。
+- 无 3D 数据时 `available=false`、`score=null`，界面显示 `--`，不产生建议。
+
+接入点：
+
+| 文件 | 改动 |
+| --- | --- |
+| `core/engine.js` | `SHOT` 事件触发时先以触发帧调用 `evaluateShotForm(evt.features)`，结果写入 `ACTION` 事件与 `lastAction`，并传给 `training.recordShot(shotForm)`；同时开启 `form_capture_ms`（默认 320 ms）峰值采集窗口：2D 检测在手臂上升初期就会触发，3D 姿态尚未到出手顶点，窗口内逐帧取手腕最高点、最大 3D 肘角与最大伸展度，结束后用峰值重新定分、`updateLastShotForm` 替换最近一次出手分数并发出 `SHOT_FORM` 事件 |
+| `motion/actionDetector.js` | 事件 `features` 补充 `wrist_world`（3 元素数组），供评分判断 3D 是否可用 |
+| `training/trainingSession.js` | 新增 `shotForms[]`（每次出手占一槽，无 3D 时为 `null`）、`recordShot(form)`、`updateLastShotForm(form)`、`shotFormStats()`；`liveStats()` 增加 `form_score`；`summary()` 增加 `shot_form`（样本数、平均手高/肘角/伸展度、按平均值重算的动作分与建议） |
+| `ui/summary.js` | 摘要网格新增“出手质量”格（如 `51 · 一般`）；详情行显示 3D 出手均值与动作建议 |
+| `main.js` | 动作日志追加 `3D 出手 0.52m · 肘角 100° · 伸展 0.78`；触发时反馈“投篮释放”，峰值窗口结束后反馈“出手动作 51 分 · 一般”（`SHOT_FORM`），建议写入 `FORM` 日志 |
+
+模拟数据下（峰值窗口内手高 0.518 m、3D 肘角约 100°、伸展 0.78）动作分约 51“一般”，并提示加强伸肘与跟随；真实摄像头下手举过顶时手高通常可达 0.7–0.9 m，分数会相应提高。实机验证：模拟投篮一次后舞台反馈为“出手动作 51 分 · 一般”，训练摘要显示“出手质量 51 · 一般”，详情行为“手腕高出髋 +0.52 m · 3D 肘角 100° · 伸展度 0.78”及两条动作建议，无控制台错误。
+
+### 10.6 验证、许可与致谢
 
 - 动作片段：`motion-stick` 预览图 `docs/images/pose-human-3d/mocap_retarget_stick.png`（左：投篮侧视/正视；下：运球）确认下蹲—腾空—举球过顶（出手点手高约 1.96 m、髋高 1.21 m、脚离地 0.25 m）与落地；实机截图 `docs/images/pose-human-3d/mocap_jumpshot_flight.png` 为模拟投篮 `IN_FLIGHT` 时页面实际渲染（使用真实 GLB 蒙皮）。
-- 单元测试：`npm --prefix desktop-client test` **85/85 通过**（`tests/motionClips.test.js`：帧数/时长、单位四元数、首尾闭合、`hipsDy` 幅度与释放帧手部高度、`ClipSampler` 插值与循环回绕；`actionDetector.test.js` 新增 3D 特征透传与无 3D 回退用例；`simFlow.test.js` 新增模拟帧 3D 世界坐标与投篮事件出手高度用例）；`vision-service` 侧新增世界坐标解析/镜像/平滑/3D 特征用例。
+- 单元测试：`npm --prefix desktop-client test` **95/95 通过**（`tests/motionClips.test.js`：帧数/时长、单位四元数、首尾闭合、`hipsDy` 幅度与释放帧手部高度、`ClipSampler` 插值与循环回绕；`tests/shotForm.test.js`：理想/差动作评分与建议、单调性、无 3D 回退、多次出手汇总；`actionDetector.test.js`：3D 特征透传与无 3D 回退；`simFlow.test.js`：模拟帧 3D 世界坐标、投篮事件出手高度、峰值定分事件与动作分汇总；`training.test.js`：`shot_form` 汇总、无 3D 为 null 与峰值替换最近一次出手）；`vision-service` 侧新增世界坐标解析/镜像/平滑/3D 特征用例。
 - `tests/e2e/gym.mjs` 的 `dribbles === 2` / `=== 4` 旧断言对模拟时序敏感（基线提交同样会多触发），已放宽为 `>= 2` / `>= 4`，保留 `shots === 1` 与命中/连中检查。
 - **CMU 许可与致谢**（必须随数据保留）：*“The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.”* CMU 动捕数据可用于研究与非商业/商业产品，但**不得转售数据本身**；`data/mocap/cmu/*.bvh` 为原始动捕数据，如需再分发请保留本致谢。
 - 局限：`shot` 片段从 6 号受试者的跳投重定向到 1.95 m 的引擎骨架，比例缩放后肘/肩极限姿态与手型（手指）未重定向；运球片段只驱动躯干与下肢，球与手的具体接触仍由 IK 与物理球决定；世界坐标 3D 深度在没有第二视角时存在尺度估计误差。

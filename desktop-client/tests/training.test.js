@@ -72,3 +72,69 @@ test('训练会话：标记模拟数据来源', () => {
   const summary = s.summary();
   assert.equal(summary.simulated, true);
 });
+
+test('训练会话：记录出手 3D 动作分与摘要汇总', () => {
+  const { s } = makeSession();
+  s.start(TRAINING_MODES.SHOOTING);
+  s.recordShot({
+    available: true,
+    score: 82,
+    level: '优秀',
+    metrics: { wrist_height_m: 0.7, elbow_angle_3d_deg: 150, arm_extension: 0.93 },
+    tips: [],
+  });
+  s.recordShot({
+    available: true,
+    score: 60,
+    level: '一般',
+    metrics: { wrist_height_m: 0.5, elbow_angle_3d_deg: 130, arm_extension: 0.85 },
+    tips: ['手臂伸展不足：出手后保持“压腕”跟随动作'],
+  });
+  s.recordShot({ available: false, score: null, metrics: null });
+  assert.equal(s.shots, 3);
+  assert.equal(s.shotFormStats().samples, 2);
+  const live = s.liveStats();
+  assert.ok(typeof live.form_score === 'number' && live.form_score > 0);
+  const summary = s.summary();
+  assert.ok(summary.shot_form);
+  assert.equal(summary.shot_form.samples, 2);
+  assert.ok(Math.abs(summary.shot_form.avg_wrist_height_m - 0.6) < 1e-9);
+  assert.ok(Math.abs(summary.shot_form.avg_elbow_angle_3d_deg - 140) < 1e-9);
+  // 平均：手高 0.6 → 0.7，肘角 140 → 1，伸展 0.89 → 0.971 → 87
+  assert.equal(summary.shot_form.score, 87);
+  assert.equal(summary.shot_form.level, '优秀');
+});
+
+test('训练会话：无 3D 出手数据时 shot_form 为 null', () => {
+  const { s } = makeSession();
+  s.start(TRAINING_MODES.SHOOTING);
+  s.recordShot();
+  const summary = s.summary();
+  assert.equal(summary.shot_form, null);
+  assert.equal(s.liveStats().form_score, null);
+});
+
+
+test('训练会话：出手后峰值评估替换最近一次出手的动作分', () => {
+  const { s } = makeSession();
+  s.start(TRAINING_MODES.SHOOTING);
+  s.recordShot({ available: false });
+  assert.equal(s.shotFormStats(), null);
+  const peak = {
+    available: true,
+    score: 74,
+    level: '良好',
+    metrics: { wrist_height_m: 0.62, elbow_angle_3d_deg: 138, arm_extension: 0.88 },
+    tips: [],
+  };
+  assert.equal(s.updateLastShotForm(peak), true);
+  assert.equal(s.shotFormStats().samples, 1);
+  // 汇总按平均指标重算：0.4*0.74 + 0.3*0.967 + 0.3*0.943 ≈ 0.87
+  assert.equal(s.shotFormStats().score, 87);
+  assert.equal(s.shotForms[0].score, 74);
+  // 非 3D 结果不会覆盖
+  assert.equal(s.updateLastShotForm({ available: false }), false);
+  // 没有待更新槽位时返回 false
+  const { s: s2 } = makeSession();
+  assert.equal(s2.updateLastShotForm(peak), false);
+});

@@ -11,6 +11,8 @@ export const MODE_LABELS = Object.freeze({
   SHOOTING: { zh: '定点投篮练习', en: 'SHOOTING' },
 });
 
+import { summarizeShotForms } from './shotForm.js';
+
 export class TrainingSession {
   constructor({ now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now()), wallNow = () => Date.now() } = {}) {
     this.now = now;
@@ -27,6 +29,8 @@ export class TrainingSession {
     this._activeSince = null;
     this.dribbles = 0;
     this.shots = 0;
+    this.shotForms = [];
+    this._lastShotFormSlot = null;
     this.makes = 0;
     this.streak = 0;
     this.misses = 0;
@@ -93,8 +97,24 @@ export class TrainingSession {
     this.dribbles += 1;
   }
 
-  recordShot() {
+  recordShot(form = null) {
     this.shots += 1;
+    // 每次出手占一个槽位（无 3D 时为 null），保证后续峰值更新能对上最近一次出手
+    this._lastShotFormSlot = this.shotForms.length;
+    this.shotForms.push(form && form.available ? form : null);
+  }
+
+  /** 出手后短窗口峰值评估完成：替换最近一次出手的动作分。 */
+  updateLastShotForm(form) {
+    if (!form || !form.available) return false;
+    const slot = this._lastShotFormSlot;
+    if (slot === null || slot === undefined || slot >= this.shotForms.length) return false;
+    this.shotForms[slot] = form;
+    return true;
+  }
+
+  shotFormStats() {
+    return summarizeShotForms(this.shotForms);
   }
 
   recordScore() {
@@ -135,6 +155,7 @@ export class TrainingSession {
       misses: this.misses,
       accuracy: this.accuracy(),
       tracking_quality: this.trackingQuality(),
+      form_score: this.shotFormStats()?.score ?? null,
     };
   }
 
@@ -157,6 +178,7 @@ export class TrainingSession {
       misses: this.misses,
       accuracy: this.accuracy(),
       tracking_quality: this.trackingQuality(),
+      shot_form: this.shotFormStats(),
       frames: this.frames,
       valid_tracking_frames: this.validFrames,
       calibration: calibration

@@ -184,3 +184,34 @@ test('模拟帧带 3D 世界坐标与 3D 特征，投篮事件记录出手手腕
   assert.ok(shot.payload.features.wrist_height_m > 0.05, `wrist_height_m=${shot.payload.features.wrist_height_m}`);
   assert.ok(shot.payload.features.elbow_angle_3d_deg > 0);
 });
+
+test('模拟投篮事件带出手质量评分并汇总进训练摘要', () => {
+  const { engine, events, run, clock } = makeEngine();
+  engine.onCameraStarted(0);
+  run(0.1);
+  engine.startCalibration(clock.t);
+  run(3);
+  assert.ok(engine.startTraining(clock.t, 'SHOOTING'));
+  run(4);
+  const shot = events.find((e) => e.type === 'ACTION' && e.payload?.type === 'SHOT');
+  assert.ok(shot, 'shot event expected');
+  const instant = shot.payload.shotForm;
+  assert.ok(instant && instant.available, 'shotForm should be available with simulated 3D');
+  assert.ok(instant.score > 0 && instant.score <= 100, `score=${instant.score}`);
+  // 出手后短窗口峰值采集：定分事件应到达，且动作分不低于触发瞬间
+  run(0.7);
+  const scored = events.find((e) => e.type === 'SHOT_FORM');
+  assert.ok(scored, 'SHOT_FORM event expected after capture window');
+  const form = scored.payload.form;
+  assert.equal(form.available, true);
+  assert.ok(form.score >= instant.score, `peak score ${form.score} < instant ${instant.score}`);
+  assert.ok(form.metrics.wrist_height_m >= instant.metrics.wrist_height_m);
+  const stats = engine.training.shotFormStats();
+  assert.ok(stats && stats.samples >= 1);
+  assert.equal(stats.score, form.score);
+  assert.ok(stats.avg_wrist_height_m > 0.3);
+  assert.equal(engine.training.liveStats().form_score, stats.score);
+  assert.equal(engine.lastAction.shotForm.score, form.score);
+  const summary = engine.training.summary();
+  assert.ok(summary.shot_form && summary.shot_form.samples >= 1);
+});

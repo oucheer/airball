@@ -49,6 +49,7 @@ export class SummaryModal {
         ['命中率', summary.accuracy === null || summary.accuracy === undefined ? '--' : `${Math.round(summary.accuracy * 100)}%`, 'accent'],
         ['追踪质量', `${Math.round((summary.tracking_quality || 0) * 100)}%`, ''],
         ['未命中', String(summary.misses), ''],
+        ['出手质量', summary.shot_form ? `${summary.shot_form.score} · ${summary.shot_form.level}` : '--', 'accent'],
         ['数据来源', simulated ? '模拟数据' : '真实摄像头', simulated ? 'accent' : ''],
       ];
       for (const [k, v, cls] of cells) {
@@ -68,6 +69,11 @@ export class SummaryModal {
       const perf = summary.performance || {};
       lines.push(`性能：Camera <b>${perf.camera_fps ?? '--'} FPS</b> · 推理 <b>${perf.inference_ms ?? '--'} ms</b> · 关键点 <b>${perf.landmark_hz ?? '--'} Hz</b> · 预览 <b>${perf.preview_fps ?? '--'} FPS</b> · 渲染 <b>${perf.render_fps ?? '--'} FPS</b>`);
       lines.push(`动作→对象延迟：P50 <b>${perf.action_latency_p50_ms ?? '--'} ms</b> · P95 <b>${perf.action_latency_p95_ms ?? '--'} ms</b>（样本 ${perf.action_latency_samples ?? 0}）`);
+      if (summary.shot_form) {
+        const sf = summary.shot_form;
+        lines.push(`出手动作（3D，${sf.samples} 次）：手腕高出髋 <b>${sf.avg_wrist_height_m >= 0 ? '+' : ''}${Number(sf.avg_wrist_height_m).toFixed(2)} m</b> · 3D 肘角 <b>${Math.round(sf.avg_elbow_angle_3d_deg)}°</b> · 伸展度 <b>${Number(sf.avg_arm_extension).toFixed(2)}</b>`);
+        if (sf.tips && sf.tips.length) lines.push(`动作建议：<b>${sf.tips.join('；')}</b>`);
+      }
       lines.push('说明：持球是软件定义的虚拟附着状态，不代表摄像头识别到真实抓握；命中由物理碰撞与得分 Trigger 判定。');
       meta.innerHTML = lines.join('<br/>');
       this.body.appendChild(meta);

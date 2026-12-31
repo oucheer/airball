@@ -696,8 +696,25 @@ class App {
           this.ui.showFeedback('空气运球', 'action', 850);
         } else if (payload.type === 'SHOT') {
           const v = payload.releaseVelocity || {};
-          this.diag.logEvent('ACTION', `投篮释放 · 向上速度 ${payload.features.upward_wrist_speed}/s · 伸肘 ${payload.features.elbow_extension_delta_deg}° · v=(${v.x}, ${v.y}, ${v.z})`);
-          this.ui.showFeedback('投篮释放', 'action', 850);
+          const f3 = payload.features || {};
+          const form = payload.shotForm;
+          const worldText = f3.world_available
+            ? ` · 3D 出手 ${Number(f3.wrist_height_m).toFixed(2)}m · 肘角 ${Math.round(Number(f3.elbow_angle_3d_deg) || 0)}° · 伸展 ${Number(f3.arm_extension || 0).toFixed(2)}`
+            : '';
+          this.diag.logEvent('ACTION', `投篮释放 · 向上速度 ${f3.upward_wrist_speed}/s · 伸肘 ${f3.elbow_extension_delta_deg}°${worldText} · v=(${v.x}, ${v.y}, ${v.z})`);
+          const label = form?.available ? `投篮释放 · 动作分 ${form.score}（${form.level}）` : '投篮释放';
+          this.ui.showFeedback(label, 'action', 1100);
+          if (form?.available && form.tips?.length) {
+            this.diag.logEvent('FORM', form.tips.join('；'));
+          }
+        }
+        break;
+      }
+      case 'SHOT_FORM': {
+        const form = payload.form;
+        if (form?.available) {
+          this.ui.showFeedback(`出手动作 ${form.score} 分 · ${form.level}`, form.score >= 65 ? 'action' : 'warn', 1400);
+          if (form.tips?.length) this.diag.logEvent('FORM', `出手动作 ${form.score} 分 · ${form.tips.join('；')}`);
         }
         break;
       }

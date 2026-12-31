@@ -8,6 +8,7 @@ import { MotionStateMachine, STATES } from '../motion/stateMachine.js';
 import { BasketballController } from '../basketball/basketballController.js';
 import { clampAnchorY, mapHandToStage } from '../mapping/coordinateMapper.js';
 import { mapReleaseVelocity } from '../mapping/shotVector.js';
+import { evaluateShotForm, evaluateShotMetrics } from '../training/shotForm.js';
 import { handFeature, personDetected as framePersonDetected } from './landmarks.js';
 import { TRAINING_MODES, TrainingSession } from '../training/trainingSession.js';
 import { clamp } from './clock.js';
@@ -28,6 +29,7 @@ export class InteractionEngine {
     this.calibration = { active: false, phase: 'idle', progress: 0, prompt: '', result: null, failure: null };
     this.lastAction = null;
     this._pendingLatency = null;
+    this._formCapture = null; // 出手后短窗口内的 3D 峰值采集（见 _updateFormCapture）
     this._calibrating = false;
     this._lastFrameAt = 0;
 
@@ -183,6 +185,7 @@ export class InteractionEngine {
     this.controller.resetTo(this.anchorStage);
     this.detector.reset();
     this._pendingLatency = null;
+    this._formCapture = null;
     const stats = this.training.liveStats();
     this._emit('TRAINING_ENDED', { summary: stats, reason });
     return stats;
@@ -195,6 +198,7 @@ export class InteractionEngine {
     this.controller.resetTo(this.anchorStage);
     this.detector.reset();
     this._pendingLatency = null;
+    this._formCapture = null;
     return true;
   }
 
@@ -309,6 +313,9 @@ export class InteractionEngine {
       this.detector.process(frame, { dominant: this.dominantHand, state: this.machine.state, now });
     }
 
+    // 出手后短窗口内采集 3D 指标峰值（出手点最高、肘部最伸展），窗口结束后定分
+    this._updateFormCapture(hf, now);
+
     // 训练追踪质量
     if (this.training.isActive) {
       this.training.addFrame({ trackingValid: personOk && handOk, handValid: handOk });
@@ -334,12 +341,60 @@ export class InteractionEngine {
       const started = this.machine.shotReleased(now, { confidence: evt.confidence, source: evt.source, features: evt.features });
       if (!started) return;
       const velocity = mapReleaseVelocity(evt.features, this.config.basketball.shot);
+      const shotForm = evaluateShotForm(evt.features);
       this._pendingLatency = { actionAt: now, type: 'SHOT' };
       this.controller.release(velocity);
-      this.training.recordShot();
-      this.lastAction = { ...evt, releaseVelocity: velocity };
-      this._emit('ACTION', { ...evt, releaseVelocity: velocity, latencyAt: now });
+      this.training.recordShot(shotForm);
+      this.lastAction = { ...evt, releaseVelocity: velocity, shotForm };
+      this._emit('ACTION', { ...evt, releaseVelocity: velocity, shotForm, latencyAt: now });
+      const f3 = evt.features || {};
+      const has3d = f3.world_available === true && Array.isArray(f3.wrist_world);
+      this._formCapture = {
+        startAt: now,
+        peak: has3d
+          ? {
+              h: Number(f3.wrist_height_m) || 0,
+              e: Number(f3.elbow_angle_3d_deg) || 0,
+              x: Number(f3.arm_extension) || 0,
+            }
+          : null,
+      };
     }
+  }
+
+  /**
+   * 出手后 FORM_CAPTURE_MS 毫秒内跟踪手腕最高点与最大肘角/伸展度：
+   * 2D 检测在手臂上升初期就会触发，此时 3D 姿态尚未到出手顶点，直接用触发帧会低估动作质量。
+   */
+  _updateFormCapture(hf, now) {
+    const cap = this._formCapture;
+    if (!cap) return;
+    const has3d = Boolean(hf && hf.world_available !== false && Array.isArray(hf.wrist_world));
+    if (has3d) {
+      const h = Number(hf.wrist_height_m) || 0;
+      const e = Number(hf.elbow_angle_3d_deg) || 0;
+      const x = Number(hf.arm_extension) || 0;
+      if (!cap.peak) cap.peak = { h, e, x };
+      else {
+        cap.peak.h = Math.max(cap.peak.h, h);
+        cap.peak.e = Math.max(cap.peak.e, e);
+        cap.peak.x = Math.max(cap.peak.x, x);
+      }
+    }
+    const captureMs = Number(this.config.motion?.actions?.shot?.form_capture_ms ?? 320);
+    if (now - cap.startAt < captureMs) return;
+    this._formCapture = null;
+    if (!cap.peak) return;
+    const form = evaluateShotMetrics({
+      wrist_height_m: cap.peak.h,
+      elbow_angle_3d_deg: cap.peak.e,
+      arm_extension: cap.peak.x,
+    });
+    this.training.updateLastShotForm(form);
+    if (this.lastAction && this.lastAction.type === 'SHOT') {
+      this.lastAction = { ...this.lastAction, shotForm: form };
+    }
+    this._emit('SHOT_FORM', { form });
   }
 
   _onControllerEvent(evt) {
