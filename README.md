@@ -1,5 +1,7 @@
 # Airball 2.0 · 体感篮球训练馆
 
+**简体中文** · [English](README.en.md)
+
 站在普通摄像头前，空手运球、抬臂投篮。Airball 在本机识别上半身动作，驱动第三人称球员，在 3D 训练馆里完成持球、反弹和出手。无需真实篮球、手柄或头显，**没有摄像头也能用模拟数据体验完整训练流程**。
 
 ![模拟投篮实机截图：左侧画中画显示动作骨架，球员完成出手，场馆记分牌与右侧统计同步更新](docs/screenshots/airball-gym-shot.png)
@@ -53,7 +55,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\bootstrap_windows.ps1
 - **画中画：** 拖动「动作采集」标题栏移动窗口，拖动右下角缩放，点击箭头收起。校准时窗口自动放大；可在「设置与诊断」中选择「复位画中画」。
 - **镜头：** 入场巡视可点击「跳过」或按 `Esc`。默认镜头在出手时跟随球路、命中后回到球员身后；希望视角不变时，开启「场馆与镜头 → 固定镜头」。
 - **画质：** 高、中、低三档的 16:9 内部渲染上限分别为 1440p、1080p、720p。4K 窗口下高档最多渲染 2560×1440，开启「自动降低分辨率」可在帧率不足时降低负载。
-- **诊断：** 展开「设置与诊断 → 实时诊断」查看追踪置信度、推理耗时、关键点频率、渲染 FPS 和动作响应 P95。还可在设置中打开飞行轨迹线和 3D 手部锚点。
+- **诊断：** 展开「设置与诊断 → 实时诊断」查看追踪置信度、推理耗时、关键点频率、渲染 FPS、动作响应 P95 和 3D 出手指标（手高 / 肘角）。还可在设置中打开飞行轨迹线和 3D 手部锚点。
 
 ## 常见问题
 
@@ -88,11 +90,11 @@ powershell -ExecutionPolicy Bypass -File .\scripts\bootstrap_windows.ps1
 
 | 模块 | 职责 |
 | --- | --- |
-| [视觉服务](vision-service/app/) | OpenCV 采集、MediaPipe 姿态与手部推理、One Euro 平滑、HTTP 预览和 WebSocket 关键点流 `/v1/landmarks`。 |
-| [交互引擎](desktop-client/web/src/core/engine.js) | 串联校准、坐标映射、动作状态机、追踪恢复和训练计时。 |
-| [3D 场馆](desktop-client/web/src/interaction/) | Three.js 场馆、地板反射、灯光、写实球员（GLB 蒙皮网格 + 17 骨 IK 重定向）、镜头、篮球和动态篮网。 |
+| [视觉服务](vision-service/app/) | OpenCV 采集、MediaPipe 姿态与手部推理（含米制 3D 世界坐标）、One Euro 平滑、HTTP 预览和 WebSocket 关键点流 `/v1/landmarks`。 |
+| [交互引擎](desktop-client/web/src/core/engine.js) | 串联校准、坐标映射、动作状态机、追踪恢复、训练计时和出手动作评分。 |
+| [3D 场馆](desktop-client/web/src/interaction/) | Three.js 场馆、地板反射、灯光、写实球员（GLB 蒙皮网格 + 17 骨 IK 重定向 + CMU 动捕片段混合）、镜头、篮球和动态篮网。 |
 | [篮球物理](desktop-client/web/src/basketball/) | cannon-es 模拟飞行、反弹与碰撞。球心自上向下穿过篮筐并继续下降后确认得分；镜头和篮网动效不改变判定。 |
-| [训练与界面](desktop-client/web/src/ui/) | 画中画、骨架叠加、训练控制、统计、诊断与摘要。另见[模拟关键点源](desktop-client/web/src/sim/simulatedSource.js)。 |
+| [训练与界面](desktop-client/web/src/ui/) | 画中画、骨架叠加、训练控制、统计、诊断、出手质量与摘要。另见[模拟关键点源](desktop-client/web/src/sim/simulatedSource.js)。 |
 
 服务启动时读取 [vision.yaml](config/vision.yaml)、[motion.yaml](config/motion.yaml)、[mapping.yaml](config/mapping.yaml) 和 [basketball.yaml](config/basketball.yaml)，通过 `GET /v1/config` 下发配置。界面设置保存在当前浏览器的 `localStorage`。修改 YAML 后重启服务并刷新客户端，尤其是球半径、质量和篮筐碰撞体等初始化参数。
 
@@ -104,7 +106,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\bootstrap_windows.ps1
 # 视觉服务单元与接口测试
 .\.venv\Scripts\python.exe -m pytest vision-service/tests -q
 
-# 客户端逻辑、物理、计分、角色 IK、碰撞动效和镜头
+# 客户端逻辑、物理、计分、角色 IK、动作片段、碰撞动效和镜头
 npm --prefix desktop-client ci
 npm --prefix desktop-client test
 
@@ -116,7 +118,13 @@ npm --prefix desktop-client run e2e:gym
 
 ### 当前范围
 
-Airball 2.0 目前是训练馆第一阶段可玩版本。07 号球员是内置的写实运动员模型（`desktop-client/web/assets/athlete/athlete.glb`，约 1.9 MB，由 Blender + MPFB2 / MakeHuman CC0 资产离线生成，身高 1.95 m，含皮肤、头发、球鞋与篮球服贴图），由 17 根骨骼的 IK 骨架驱动（骨盆—脊柱—胸—颈—头、双臂、双腿）：躯干随下蹲/起跳与肩髋关键点摆动，双腿以落地锁定的 IK 屈膝，双臂按关键点 IK 重定向、手掌朝向篮球并随出手压腕，头部注视篮球。模型加载前或离线时先用程序化人体替身占位，加载完成后自动替换并释放替身贴图；球员材质接入一张轻量场馆环境贴图提供眼球与鞋面的反射。单摄像头深度为虚拟估计，不代表真实距离或出手速度。投篮（下蹲—起跳—出手—落地）与运球片段来自 CMU 动捕库的真人篮球动作，离线重定向到 17 骨引擎骨架后在运行时与 IK 混合播放；视觉服务同时输出 MediaPipe 米制 3D 世界坐标 `pose_world_landmarks` 与肘角/手臂伸展度/手腕高度等 3D 特征，并在每次出手时给出 0–100 的出手动作分与改进建议（进入训练摘要）（见[训练与 3D 联动文档](docs/web-pose-training.md)）。
+Airball 2.0 目前是训练馆第一阶段可玩版本。
+
+- **写实球员模型。** 07 号球员是内置写实运动员（`desktop-client/web/assets/athlete/athlete.glb`，约 1.9 MB），由 Blender + MPFB 2 / MakeHuman CC0 资产离线生成，身高 1.95 m，含皮肤、头发、球鞋与篮球服贴图。模型加载前先用程序化人体替身占位，加载完成后自动替换并释放替身贴图。
+- **17 骨 IK 骨架。** 骨盆—脊柱—胸—颈—头、双臂、双腿：躯干随下蹲/起跳与肩髋关键点摆动，双腿以落地锁定的 IK 屈膝，双臂按关键点 IK 重定向、手掌朝向篮球并随出手压腕，头部注视篮球。球员材质接入一张轻量场馆环境贴图，提供眼球与鞋面的反射。
+- **CMU 动捕篮球动作。** 投篮（下蹲—起跳—出手—落地）与运球片段来自 CMU 动捕库 Subject 6 的真人动作，离线重定向到 17 骨引擎骨架后，在运行时与 IK 混合播放：起跳时髋部抬升、脚底离地，落地锁定双脚避免滑步（数据来源与许可见[素材与许可](#素材与许可)）。
+- **3D 关键点与出手评分。** 视觉服务同时输出 MediaPipe 米制 3D 世界坐标 `pose_world_landmarks` 与肘角、手臂伸展度、手腕高度等 3D 特征；每次出手给出 0–100 的出手动作分与改进建议，并写入训练摘要（详见[训练与 3D 联动文档](docs/web-pose-training.md)）。
+- **已知边界。** 单摄像头深度为虚拟估计，不代表真实距离或出手速度；出手动作分只用于反馈，不影响命中判定。
 
 **稳定 60 FPS 是目标。** 新场馆已通过模拟训练和多尺寸浏览器检查，真人全流程、长时间帧率与端到端延迟仍需实测。[旧版验收报告](docs/ACCEPTANCE_REPORT.md)和[旧版限制说明](docs/KNOWN_LIMITATIONS.md)记录的是早期工作台，不能作为当前场馆的性能结论。
 
